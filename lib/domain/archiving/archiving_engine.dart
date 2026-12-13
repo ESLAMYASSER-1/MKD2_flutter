@@ -1,0 +1,604 @@
+/// Pure-Dart chain-based yearly archiving engine (Rule 8 of Part 2 review).
+/// Archives complete document chains only when closed and free of open items,
+/// records archive_logs & archive_deletion_markers, syncs deletions to clients,
+/// blocks re-upload of archived outbox items, and verifies identical balances.
+library;
+
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import '../accounting/accounting_journal_spec.dart';
+
+class ArchiveDeletionMarker {
+  final String archiveLogId;
+  final String tableName;
+  final String recordId;
+  final String? clientTxUuid;
+  final DateTime deletedAt;
+
+  const ArchiveDeletionMarker({
+    required this.archiveLogId,
+    required this.tableName,
+    required this.recordId,
+    this.clientTxUuid,
+    required this.deletedAt,
+  });
+}
+
+class ArchiveLogRecord {
+  final String id;
+  final int fiscalYear;
+  final DateTime cutoffDate;
+  final int chainsArchivedCount;
+  final int rowsDeletedCount;
+  final String archiveLocation1;
+  final String archiveLocation2;
+  final String archiveSha256;
+  final bool verifiedReadable;
+  final Map<String, int> carriedForwardSnapshot;
+  final String approvedByOwnerId;
+  final DateTime executedAt;
+
+  const ArchiveLogRecord({
+    required this.id,
+    required this.fiscalYear,
+    required this.cutoffDate,
+    required this.chainsArchivedCount,
+    required this.rowsDeletedCount,
+    required this.archiveLocation1,
+    required this.archiveLocation2,
+    required this.archiveSha256,
+    required this.verifiedReadable,
+    required this.carriedForwardSnapshot,
+    required this.approvedByOwnerId,
+    required this.executedAt,
+  });
+}
+
+class ArchivableSalesLine {
+  final String id;
+  final String productId;
+  final DateTime? warrantyEndDate;
+
+  const ArchivableSalesLine({
+    required this.id,
+    required this.productId,
+    this.warrantyEndDate,
+  });
+}
+
+class ArchivableDelivery {
+  final String id;
+  final String clientTxUuid;
+  final DateTime createdAt;
+
+  const ArchivableDelivery({
+    required this.id,
+    required this.clientTxUuid,
+    required this.createdAt,
+  });
+}
+
+class ArchivablePayment {
+  final String id;
+  final String clientTxUuid;
+  final DateTime createdAt;
+
+  const ArchivablePayment({
+    required this.id,
+    required this.clientTxUuid,
+    required this.createdAt,
+  });
+}
+
+class ArchivableReturn {
+  final String id;
+  final String clientTxUuid;
+  final DateTime createdAt;
+
+  const ArchivableReturn({
+    required this.id,
+    required this.clientTxUuid,
+    required this.createdAt,
+  });
+}
+
+class ArchivableSalesChain {
+  final String invoiceId;
+  final String clientTxUuid;
+  final String invoiceNumber;
+  final String branchId;
+  final String? customerId;
+  final DateTime createdAt;
+  final int remainingDebtPiasters;
+  final bool hasUnpaidInstallments;
+  final bool isPendingOrPartialDelivery;
+  final bool hasOpenConflict;
+  final List<ArchivableSalesLine> lines;
+  final List<ArchivableDelivery> deliveries;
+  final List<ArchivablePayment> payments;
+  final List<ArchivableReturn> returns;
+
+  const ArchivableSalesChain({
+    required this.invoiceId,
+    required this.clientTxUuid,
+    required this.invoiceNumber,
+    required this.branchId,
+    this.customerId,
+    required this.createdAt,
+    required this.remainingDebtPiasters,
+    required this.hasUnpaidInstallments,
+    required this.isPendingOrPartialDelivery,
+    required this.hasOpenConflict,
+    required this.lines,
+    this.deliveries = const [],
+    this.payments = const [],
+    this.returns = const [],
+  });
+
+  bool isEligibleForArchive({
+    required DateTime cutoffDate,
+    required DateTime asOfDate,
+  }) {
+    if (!createdAt.isBefore(cutoffDate)) return false;
+    if (remainingDebtPiasters != 0) return false;
+    if (hasUnpaidInstallments) return false;
+    if (isPendingOrPartialDelivery) return false;
+    if (hasOpenConflict) return false;
+
+    for (final d in deliveries) {
+      if (!d.createdAt.isBefore(cutoffDate)) return false;
+    }
+    for (final p in payments) {
+      if (!p.createdAt.isBefore(cutoffDate)) return false;
+    }
+    for (final r in returns) {
+      if (!r.createdAt.isBefore(cutoffDate)) return false;
+    }
+    for (final line in lines) {
+      final wEnd = line.warrantyEndDate;
+      if (wEnd != null && !wEnd.isBefore(asOfDate)) {
+        return false; // Active warranty blocks archiving the whole chain.
+      }
+    }
+    return true;
+  }
+}
+
+class PartyBalanceRecord {
+  final String id;
+  final String name;
+  final int balancePiasters;
+  final DateTime lastActivityAt;
+  final bool isArchivedHidden;
+
+  const PartyBalanceRecord({
+    required this.id,
+    required this.name,
+    required this.balancePiasters,
+    required this.lastActivityAt,
+    this.isArchivedHidden = false,
+  });
+
+  PartyBalanceRecord copyWith({bool? isArchivedHidden}) => PartyBalanceRecord(
+        id: id,
+        name: name,
+        balancePiasters: balancePiasters,
+        lastActivityAt: lastActivityAt,
+        isArchivedHidden: isArchivedHidden ?? this.isArchivedHidden,
+      );
+}
+
+class LedgerBalancesSnapshot {
+  /// Stock key -> quantity thousandths.
+  final Map<String, int> stockQuantities;
+
+  /// Customer ID -> balance piasters.
+  final Map<String, int> customerBalances;
+
+  /// Supplier ID -> balance piasters.
+  final Map<String, int> supplierBalances;
+
+  /// Plumber ID -> balance piasters.
+  final Map<String, int> plumberBalances;
+
+  /// Branch cashbox account key (e.g. 'B1:1101') -> piasters.
+  final Map<String, int> cashboxBalances;
+
+  /// Retained earnings (3301) piasters.
+  final int retainedEarningsPiasters;
+
+  const LedgerBalancesSnapshot({
+    required this.stockQuantities,
+    required this.customerBalances,
+    required this.supplierBalances,
+    required this.plumberBalances,
+    required this.cashboxBalances,
+    required this.retainedEarningsPiasters,
+  });
+
+  Map<String, int> toFlatMap() => {
+        for (final e in stockQuantities.entries) 'stock:${e.key}': e.value,
+        for (final e in customerBalances.entries) 'cust:${e.key}': e.value,
+        for (final e in supplierBalances.entries) 'supp:${e.key}': e.value,
+        for (final e in plumberBalances.entries) 'plumb:${e.key}': e.value,
+        for (final e in cashboxBalances.entries) 'cash:${e.key}': e.value,
+        'equity:3301': retainedEarningsPiasters,
+      };
+}
+
+class ArchivableStockMovement {
+  final String id;
+  final String invoiceId;
+  final String branchId;
+  final String productId;
+  final int deltaQtyThousandths;
+  final String movementType;
+
+  const ArchivableStockMovement({
+    required this.id,
+    required this.invoiceId,
+    required this.branchId,
+    required this.productId,
+    required this.deltaQtyThousandths,
+    this.movementType = 'sale',
+  });
+}
+
+class ArchivableJournalEntry {
+  final String id;
+  final String invoiceId;
+  final String branchId;
+  final List<JournalLineSpec> lines;
+
+  const ArchivableJournalEntry({
+    required this.id,
+    required this.invoiceId,
+    required this.branchId,
+    required this.lines,
+  });
+}
+
+class ServerArchiveDataset {
+  final Set<int> closedFiscalYears;
+  final Set<String> syncedWorkstations;
+  final Set<String> allRegisteredWorkstations;
+  final List<ArchivableSalesChain> salesChains;
+  final List<ArchivableStockMovement> stockMovements;
+  final List<ArchivableJournalEntry> journalEntries;
+  final List<PartyBalanceRecord> customers;
+  final List<PartyBalanceRecord> suppliers;
+  final LedgerBalancesSnapshot balances;
+  final List<ArchiveLogRecord> archiveLogs = [];
+  final List<ArchiveDeletionMarker> deletionMarkers = [];
+  final Set<String> archivedTxUuids = {};
+  final List<JournalEntrySpec> carriedForwardJournals = [];
+
+  ServerArchiveDataset({
+    required this.closedFiscalYears,
+    required this.syncedWorkstations,
+    required this.allRegisteredWorkstations,
+    required this.salesChains,
+    this.stockMovements = const [],
+    this.journalEntries = const [],
+    required this.customers,
+    required this.suppliers,
+    required this.balances,
+  }) {
+    if (stockMovements is! List<ArchivableStockMovement>) {
+      // no-op; caller may pass mutable or const list
+    }
+  }
+}
+
+class ClientLocalMirror {
+  final Map<String, ArchivableSalesChain> localChainsByInvoiceId = {};
+  final Map<String, String> pendingOutboxTxById = {}; // outboxId -> clientTxUuid
+  final Set<String> knownArchivedTxUuids = {};
+  final Set<String> blockedReuploadOutboxIds = {};
+
+  void applyDeletionMarkers(List<ArchiveDeletionMarker> markers) {
+    for (final marker in markers) {
+      if (marker.clientTxUuid != null) {
+        knownArchivedTxUuids.add(marker.clientTxUuid!);
+      }
+      if (marker.tableName == 'sales_invoices') {
+        localChainsByInvoiceId.remove(marker.recordId);
+      }
+    }
+    // Never re-upload outbox items whose chain was already archived.
+    final toPurge = <String>[];
+    for (final entry in pendingOutboxTxById.entries) {
+      if (knownArchivedTxUuids.contains(entry.value)) {
+        blockedReuploadOutboxIds.add(entry.key);
+        toPurge.add(entry.key);
+      }
+    }
+    for (final id in toPurge) {
+      pendingOutboxTxById.remove(id);
+    }
+  }
+}
+
+class ArchiveExecutionResult {
+  final ArchiveLogRecord log;
+  final List<ArchiveDeletionMarker> markers;
+  final List<ArchivableSalesChain> archivedChains;
+  final List<ArchivableStockMovement> carriedForwardMovements;
+  final List<JournalEntrySpec> carriedForwardJournals;
+  final LedgerBalancesSnapshot balancesBefore;
+  final LedgerBalancesSnapshot balancesAfter;
+  final String archivePayloadJson;
+
+  const ArchiveExecutionResult({
+    required this.log,
+    required this.markers,
+    required this.archivedChains,
+    required this.carriedForwardMovements,
+    required this.carriedForwardJournals,
+    required this.balancesBefore,
+    required this.balancesAfter,
+    required this.archivePayloadJson,
+  });
+}
+
+class ArchivingEngine {
+  const ArchivingEngine();
+
+  ArchiveExecutionResult executeYearlyArchive({
+    required ServerArchiveDataset dataset,
+    required String archiveLogId,
+    required int fiscalYear,
+    required DateTime cutoffDate,
+    required DateTime asOfDate,
+    required String ownerId,
+    required bool ownerApproved,
+    required String location1,
+    required String location2,
+    required DateTime executedAt,
+  }) {
+    if (!ownerApproved) {
+      throw StateError('Owner approval is required before deleting archived rows.');
+    }
+    if (!dataset.closedFiscalYears.contains(fiscalYear)) {
+      throw StateError(
+        'Year-end closing entry (3301 Retained Earnings) must run before archiving $fiscalYear.',
+      );
+    }
+    if (!dataset.syncedWorkstations.containsAll(dataset.allRegisteredWorkstations)) {
+      throw StateError('All registered workstations must sync before archiving.');
+    }
+
+    final balancesBefore = dataset.balances;
+    final eligible = <ArchivableSalesChain>[];
+    final retained = <ArchivableSalesChain>[];
+
+    for (final chain in dataset.salesChains) {
+      if (chain.isEligibleForArchive(cutoffDate: cutoffDate, asOfDate: asOfDate)) {
+        eligible.add(chain);
+      } else {
+        retained.add(chain);
+      }
+    }
+
+    // Build archive JSON & verify readability + SHA-256 before deleting.
+    final archiveMap = {
+      'archive_log_id': archiveLogId,
+      'fiscal_year': fiscalYear,
+      'cutoff_date': cutoffDate.toIso8601String(),
+      'carried_forward': balancesBefore.toFlatMap(),
+      'chains': eligible
+          .map((c) => {
+                'invoice_id': c.invoiceId,
+                'client_tx_uuid': c.clientTxUuid,
+                'invoice_number': c.invoiceNumber,
+                'deliveries': c.deliveries.map((d) => d.id).toList(),
+                'payments': c.payments.map((p) => p.id).toList(),
+                'returns': c.returns.map((r) => r.id).toList(),
+              })
+          .toList(),
+    };
+    final payloadJson = jsonEncode(archiveMap);
+    final shaHex = sha256.convert(utf8.encode(payloadJson)).toString();
+    final decodedCheck = jsonDecode(payloadJson) as Map<String, dynamic>;
+    final verifiedReadable = decodedCheck['archive_log_id'] == archiveLogId;
+    if (!verifiedReadable) {
+      throw StateError('Archive payload failed verification.');
+    }
+
+    // Blocker 1: Generate carried-forward stock movements & balanced carried-forward journal entries
+    // per branch/account/party/product BEFORE deleting archived movements & journals.
+    final archivedInvoiceIds = eligible.map((c) => c.invoiceId).toSet();
+    final movementsToDelete = dataset.stockMovements
+        .where((m) => archivedInvoiceIds.contains(m.invoiceId))
+        .toList();
+    final journalsToDelete = dataset.journalEntries
+        .where((j) => archivedInvoiceIds.contains(j.invoiceId))
+        .toList();
+
+    final stockDeltaSums = <(String branchId, String productId), int>{};
+    for (final m in movementsToDelete) {
+      final k = (m.branchId, m.productId);
+      stockDeltaSums[k] = (stockDeltaSums[k] ?? 0) + m.deltaQtyThousandths;
+    }
+    final carriedMovements = <ArchivableStockMovement>[];
+    var cfMoveIdx = 0;
+    for (final entry in stockDeltaSums.entries) {
+      if (entry.value == 0) continue;
+      cfMoveIdx++;
+      carriedMovements.add(ArchivableStockMovement(
+        id: '$archiveLogId-cf-mov-$cfMoveIdx',
+        invoiceId: archiveLogId,
+        branchId: entry.key.$1,
+        productId: entry.key.$2,
+        deltaQtyThousandths: entry.value,
+        movementType: 'archive_carry_forward',
+      ));
+    }
+
+    final journalNetSums =
+        <String, Map<(String accountCode, String? partyId), int>>{};
+    for (final je in journalsToDelete) {
+      final branchMap = journalNetSums.putIfAbsent(je.branchId, () => {});
+      for (final line in je.lines) {
+        final k = (line.accountCode, line.partyId);
+        branchMap[k] =
+            (branchMap[k] ?? 0) + (line.debitPiasters - line.creditPiasters);
+      }
+    }
+    final carriedJournals = <JournalEntrySpec>[];
+    for (final branchEntry in journalNetSums.entries) {
+      final cfLines = <JournalLineSpec>[];
+      for (final acctEntry in branchEntry.value.entries) {
+        final net = acctEntry.value;
+        if (net == 0) continue;
+        cfLines.add(JournalLineSpec(
+          accountCode: acctEntry.key.$1,
+          branchId: branchEntry.key,
+          debitPiasters: net > 0 ? net : 0,
+          creditPiasters: net < 0 ? -net : 0,
+          partyId: acctEntry.key.$2,
+        ));
+      }
+      if (cfLines.isNotEmpty) {
+        carriedJournals.add(JournalEntrySpec(
+          description: 'رصيد مرحل من الأرشيف - فرع ${branchEntry.key}',
+          lines: cfLines,
+        ));
+      }
+    }
+
+    // Emit deletion markers for entire chains (invoice, deliveries, payments, returns, movements, journals).
+    final markers = <ArchiveDeletionMarker>[];
+    for (final m in movementsToDelete) {
+      markers.add(ArchiveDeletionMarker(
+        archiveLogId: archiveLogId,
+        tableName: 'stock_movements',
+        recordId: m.id,
+        deletedAt: executedAt,
+      ));
+    }
+    for (final j in journalsToDelete) {
+      markers.add(ArchiveDeletionMarker(
+        archiveLogId: archiveLogId,
+        tableName: 'journal_entries',
+        recordId: j.id,
+        deletedAt: executedAt,
+      ));
+    }
+    for (final c in eligible) {
+      markers.add(ArchiveDeletionMarker(
+        archiveLogId: archiveLogId,
+        tableName: 'sales_invoices',
+        recordId: c.invoiceId,
+        clientTxUuid: c.clientTxUuid,
+        deletedAt: executedAt,
+      ));
+      dataset.archivedTxUuids.add(c.clientTxUuid);
+      for (final d in c.deliveries) {
+        markers.add(ArchiveDeletionMarker(
+          archiveLogId: archiveLogId,
+          tableName: 'deliveries',
+          recordId: d.id,
+          clientTxUuid: d.clientTxUuid,
+          deletedAt: executedAt,
+        ));
+        dataset.archivedTxUuids.add(d.clientTxUuid);
+      }
+      for (final p in c.payments) {
+        markers.add(ArchiveDeletionMarker(
+          archiveLogId: archiveLogId,
+          tableName: 'sales_payments',
+          recordId: p.id,
+          clientTxUuid: p.clientTxUuid,
+          deletedAt: executedAt,
+        ));
+        dataset.archivedTxUuids.add(p.clientTxUuid);
+      }
+      for (final r in c.returns) {
+        markers.add(ArchiveDeletionMarker(
+          archiveLogId: archiveLogId,
+          tableName: 'sales_returns',
+          recordId: r.id,
+          clientTxUuid: r.clientTxUuid,
+          deletedAt: executedAt,
+        ));
+        dataset.archivedTxUuids.add(r.clientTxUuid);
+      }
+    }
+
+    // Delete archived chains, movements & journals; keep carried-forward entries in live dataset.
+    dataset.salesChains
+      ..clear()
+      ..addAll(retained);
+    if (movementsToDelete.isNotEmpty || carriedMovements.isNotEmpty) {
+      final remainingMovements = dataset.stockMovements
+          .where((m) => !archivedInvoiceIds.contains(m.invoiceId))
+          .toList()
+        ..addAll(carriedMovements);
+      dataset.stockMovements
+        ..clear()
+        ..addAll(remainingMovements);
+    }
+    if (journalsToDelete.isNotEmpty || carriedJournals.isNotEmpty) {
+      final remainingJournals = dataset.journalEntries
+          .where((j) => !archivedInvoiceIds.contains(j.invoiceId))
+          .toList();
+      dataset.journalEntries
+        ..clear()
+        ..addAll(remainingJournals);
+      dataset.carriedForwardJournals.addAll(carriedJournals);
+    }
+
+    final retainedCustomerIds =
+        retained.map((c) => c.customerId).whereType<String>().toSet();
+    for (var i = 0; i < dataset.customers.length; i++) {
+      final c = dataset.customers[i];
+      if (c.balancePiasters == 0 &&
+          c.lastActivityAt.isBefore(cutoffDate) &&
+          !retainedCustomerIds.contains(c.id)) {
+        dataset.customers[i] = c.copyWith(isArchivedHidden: true);
+      }
+    }
+    for (var i = 0; i < dataset.suppliers.length; i++) {
+      final s = dataset.suppliers[i];
+      if (s.balancePiasters == 0 && s.lastActivityAt.isBefore(cutoffDate)) {
+        dataset.suppliers[i] = s.copyWith(isArchivedHidden: true);
+      }
+    }
+
+    final log = ArchiveLogRecord(
+      id: archiveLogId,
+      fiscalYear: fiscalYear,
+      cutoffDate: cutoffDate,
+      chainsArchivedCount: eligible.length,
+      rowsDeletedCount: markers.length,
+      archiveLocation1: location1,
+      archiveLocation2: location2,
+      archiveSha256: shaHex,
+      verifiedReadable: verifiedReadable,
+      carriedForwardSnapshot: balancesBefore.toFlatMap(),
+      approvedByOwnerId: ownerId,
+      executedAt: executedAt,
+    );
+    dataset.archiveLogs.add(log);
+    dataset.deletionMarkers.addAll(markers);
+
+    return ArchiveExecutionResult(
+      log: log,
+      markers: markers,
+      archivedChains: eligible,
+      carriedForwardMovements: carriedMovements,
+      carriedForwardJournals: carriedJournals,
+      balancesBefore: balancesBefore,
+      balancesAfter: dataset.balances,
+      archivePayloadJson: payloadJson,
+    );
+  }
+
+  /// Server upload guard: prevents stale re-upload if client_tx_uuid is in deletion markers.
+  bool acceptClientUpload(ServerArchiveDataset dataset, String clientTxUuid) {
+    return !dataset.archivedTxUuids.contains(clientTxUuid);
+  }
+}

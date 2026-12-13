@@ -43,6 +43,8 @@ dependencies:
   supabase_flutter: ^2.18.5
   pdf: ^3.13.1
   printing: ^5.15.1
+  crypto: ^3.0.8
+  pointycastle: ^4.0.0
 
 dev_dependencies:
   flutter_test:
