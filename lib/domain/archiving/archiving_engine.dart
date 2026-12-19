@@ -251,13 +251,37 @@ class ArchivableJournalEntry {
   final String invoiceId;
   final String branchId;
   final List<JournalLineSpec> lines;
+  final DateTime? businessDate;
+  final bool excludeFromPeriodReports;
 
   const ArchivableJournalEntry({
     required this.id,
     required this.invoiceId,
     required this.branchId,
     required this.lines,
+    this.businessDate,
+    this.excludeFromPeriodReports = false,
   });
+}
+
+class PeriodProfitLossSummary {
+  final int netRevenuePiasters;
+  final int cogsAndVariancePiasters;
+  final int operatingExpensesPiasters;
+  final int netProfitPiasters;
+
+  const PeriodProfitLossSummary({
+    required this.netRevenuePiasters,
+    required this.cogsAndVariancePiasters,
+    required this.operatingExpensesPiasters,
+    required this.netProfitPiasters,
+  });
+}
+
+bool _isPnlAccount(String accountCode) {
+  return accountCode.startsWith('4') ||
+      accountCode.startsWith('5') ||
+      accountCode.startsWith('6');
 }
 
 class ServerArchiveDataset {
@@ -279,17 +303,17 @@ class ServerArchiveDataset {
     required this.closedFiscalYears,
     required this.syncedWorkstations,
     required this.allRegisteredWorkstations,
-    required this.salesChains,
-    this.stockMovements = const [],
-    this.journalEntries = const [],
-    required this.customers,
-    required this.suppliers,
+    required List<ArchivableSalesChain> salesChains,
+    List<ArchivableStockMovement> stockMovements = const [],
+    List<ArchivableJournalEntry> journalEntries = const [],
+    required List<PartyBalanceRecord> customers,
+    required List<PartyBalanceRecord> suppliers,
     required this.balances,
-  }) {
-    if (stockMovements is! List<ArchivableStockMovement>) {
-      // no-op; caller may pass mutable or const list
-    }
-  }
+  })  : salesChains = List<ArchivableSalesChain>.of(salesChains),
+        stockMovements = List<ArchivableStockMovement>.of(stockMovements),
+        journalEntries = List<ArchivableJournalEntry>.of(journalEntries),
+        customers = List<PartyBalanceRecord>.of(customers),
+        suppliers = List<PartyBalanceRecord>.of(suppliers);
 }
 
 class ClientLocalMirror {
@@ -437,14 +461,22 @@ class ArchivingEngine {
       ));
     }
 
+    // Blocker 1 & Round 3 #2: Carry balance sheet accounts (1xxx, 2xxx, 31xx, 32xx, 3301) only,
+    // roll net closed P&L lines (4xxx, 5xxx, 6xxx) into 3301 Retained Earnings per branch, and flag
+    // carry-forward entries excludeFromPeriodReports = true so retained-year P&L reports stay identical.
     final journalNetSums =
         <String, Map<(String accountCode, String? partyId), int>>{};
     for (final je in journalsToDelete) {
       final branchMap = journalNetSums.putIfAbsent(je.branchId, () => {});
       for (final line in je.lines) {
-        final k = (line.accountCode, line.partyId);
-        branchMap[k] =
-            (branchMap[k] ?? 0) + (line.debitPiasters - line.creditPiasters);
+        final netDelta = line.debitPiasters - line.creditPiasters;
+        if (_isPnlAccount(line.accountCode)) {
+          const retainedKey = (AccountCodes.retainedEarnings, null);
+          branchMap[retainedKey] = (branchMap[retainedKey] ?? 0) + netDelta;
+        } else {
+          final k = (line.accountCode, line.partyId);
+          branchMap[k] = (branchMap[k] ?? 0) + netDelta;
+        }
       }
     }
     final carriedJournals = <JournalEntrySpec>[];
@@ -463,8 +495,9 @@ class ArchivingEngine {
       }
       if (cfLines.isNotEmpty) {
         carriedJournals.add(JournalEntrySpec(
-          description: 'رصيد مرحل من الأرشيف - فرع ${branchEntry.key}',
+          description: 'رصيد مرحل من الأرشيف (ميزانية + صافي أرباح محتجزة 3301) - فرع ${branchEntry.key}',
           lines: cfLines,
+          excludeFromPeriodReports: true,
         ));
       }
     }
@@ -600,5 +633,48 @@ class ArchivingEngine {
   /// Server upload guard: prevents stale re-upload if client_tx_uuid is in deletion markers.
   bool acceptClientUpload(ServerArchiveDataset dataset, String clientTxUuid) {
     return !dataset.archivedTxUuids.contains(clientTxUuid);
+  }
+
+  /// Round 3 #2: Computes period P&L over [fromDate, toDate] excluding carry-forward entries.
+  PeriodProfitLossSummary computePeriodProfitLoss({
+    required ServerArchiveDataset dataset,
+    required DateTime fromDate,
+    required DateTime toDate,
+  }) {
+    var netRevenue = 0;
+    var cogs = 0;
+    var opExpenses = 0;
+
+    void accumulateLines(Iterable<JournalLineSpec> lines) {
+      for (final line in lines) {
+        if (line.accountCode.startsWith('4')) {
+          netRevenue += line.creditPiasters - line.debitPiasters;
+        } else if (line.accountCode.startsWith('5')) {
+          cogs += line.debitPiasters - line.creditPiasters;
+        } else if (line.accountCode.startsWith('6')) {
+          opExpenses += line.debitPiasters - line.creditPiasters;
+        }
+      }
+    }
+
+    for (final je in dataset.journalEntries) {
+      if (je.excludeFromPeriodReports) continue;
+      final d = je.businessDate;
+      if (d != null && (d.isBefore(fromDate) || d.isAfter(toDate))) continue;
+      accumulateLines(je.lines);
+    }
+
+    // Explicitly skip carriedForwardJournals when excludeFromPeriodReports == true.
+    for (final cf in dataset.carriedForwardJournals) {
+      if (cf.excludeFromPeriodReports) continue;
+      accumulateLines(cf.lines);
+    }
+
+    return PeriodProfitLossSummary(
+      netRevenuePiasters: netRevenue,
+      cogsAndVariancePiasters: cogs,
+      operatingExpensesPiasters: opExpenses,
+      netProfitPiasters: netRevenue - cogs - opExpenses,
+    );
   }
 }

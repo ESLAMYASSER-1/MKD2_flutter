@@ -69,10 +69,12 @@ class JournalLineSpec {
 class JournalEntrySpec {
   final String description;
   final List<JournalLineSpec> lines;
+  final bool excludeFromPeriodReports;
 
   const JournalEntrySpec({
     required this.description,
     required this.lines,
+    this.excludeFromPeriodReports = false,
   });
 
   int get totalDebit => lines.fold(0, (sum, l) => sum + l.debitPiasters);
@@ -427,18 +429,22 @@ class AccountingJournalEngine {
     );
   }
 
-  /// Rule 4 & Item 12: Purchase return blocks returning > stock, credits inventory at net original
-  /// purchase cost & recalculates WAC; zero-quantity residual or negative inventory value posts to 5102.
+  /// Rule 4, Item 12 & Round 3 #7: Purchase return blocks returning > (quantity - reserved_qty),
+  /// credits inventory at net original purchase cost & recalculates WAC; zero-quantity residual
+  /// or negative inventory value posts to 5102.
   PurchaseReturnResult buildPurchaseReturn({
     required String branchId,
     required BranchInventoryState branchState,
     required int returnedQtyThousandths,
     required int originalPurchasePricePiasters,
+    int reservedQtyThousandths = 0,
     bool reduceAccountsPayable = true,
   }) {
-    if (returnedQtyThousandths > branchState.quantityThousandths) {
+    final unreservedStockThousandths =
+        branchState.quantityThousandths - reservedQtyThousandths;
+    if (returnedQtyThousandths > unreservedStockThousandths) {
       throw StateError(
-        'Cannot return more quantity ($returnedQtyThousandths) than currently in stock (${branchState.quantityThousandths}).',
+        'Cannot return more quantity ($returnedQtyThousandths) than unreserved available stock ($unreservedStockThousandths = ${branchState.quantityThousandths} - $reservedQtyThousandths reserved).',
       );
     }
     final returnTotal =
@@ -671,17 +677,30 @@ class AccountingJournalEngine {
     }
 
     return JournalEntrySpec(
-      description: 'قيد إقفال السنة المالية $fiscalYear في الأرباح المحتجزة',
+      description: 'قيد إقفال السنة المالية $fiscalYear في الأرباح المحتجزة - فرع $branchId',
       lines: lines,
+      excludeFromPeriodReports: true,
     );
   }
 
-  /// Archiving guard: a fiscal year cannot be archived until its annual closing entry is posted.
+  /// Archiving guard: a fiscal year cannot be archived until its annual closing entry is posted
+  /// for every active branch (one closing entry per branch per year).
   bool canArchiveFiscalYear({
     required int fiscalYear,
     required Set<int> closedFiscalYears,
   }) {
     return closedFiscalYears.contains(fiscalYear);
+  }
+
+  bool canArchiveFiscalYearPerBranch({
+    required int fiscalYear,
+    required Set<String> activeBranchIds,
+    required Set<(int fiscalYear, String branchId)> closedBranchYears,
+  }) {
+    if (activeBranchIds.isEmpty) return false;
+    return activeBranchIds.every(
+      (b) => closedBranchYears.contains((fiscalYear, b)),
+    );
   }
 
   /// Blocker 4: Reversal mirror counter-entry for any posted document.
@@ -701,6 +720,57 @@ class AccountingJournalEngine {
     return JournalEntrySpec(
       description: reversalDescription,
       lines: reversedLines,
+    );
+  }
+
+  /// Round 3 #9: Explicit reversal template for owner_withdrawals (`Dr 1101/1102 / Cr 3201`).
+  JournalEntrySpec buildOwnerWithdrawalReversal({
+    required String branchId,
+    required int amountPiasters,
+    String cashAccountCode = AccountCodes.cashPhysical,
+  }) {
+    return JournalEntrySpec(
+      description: 'عكس مسحوبات مالك',
+      lines: [
+        JournalLineSpec(
+          accountCode: cashAccountCode,
+          branchId: branchId,
+          debitPiasters: amountPiasters,
+        ),
+        JournalLineSpec(
+          accountCode: AccountCodes.ownerWithdrawals,
+          branchId: branchId,
+          creditPiasters: amountPiasters,
+        ),
+      ],
+    );
+  }
+
+  /// Round 3 #9: Explicit reversal template for inventory_adjustments (`5201 <-> 1301`).
+  JournalEntrySpec buildInventoryAdjustmentReversal({
+    required JournalEntrySpec originalAdjustmentEntry,
+  }) {
+    return buildDocumentReversal(
+      original: originalAdjustmentEntry,
+      reversalDescription: 'عكس تسوية/توالف مخزون',
+    );
+  }
+
+  /// Round 3 #9 & Round 4 #4: Explicit reversal template for standalone deposit deliveries.
+  /// Blocks reversing automatic deliveries of immediate `standard` sales (reverse invoice instead),
+  /// and posts the exact mirror (`debit <-> credit`) of the original delivery entry.
+  JournalEntrySpec buildDeliveryReversal({
+    required String saleType,
+    required JournalEntrySpec originalDeliveryEntry,
+  }) {
+    if (saleType != 'deposit_reservation') {
+      throw StateError(
+        'Cannot reverse the automatic delivery of an immediate $saleType sale; reverse the sales_invoice instead.',
+      );
+    }
+    return buildDocumentReversal(
+      original: originalDeliveryEntry,
+      reversalDescription: 'عكس مستند تسليم عربون وإعادة الكمية للحجز',
     );
   }
 

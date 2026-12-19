@@ -704,50 +704,45 @@ void main() {
     expect(canManageProducts(isOwner: false, isOnline: true), isFalse);
   });
 
-  test('Part 4 #9 & Security 16: UTC clock guard allows <=5m backward, blocks >5m offline, logs all cases, and unlocks via ECDSA Owner signature (no Owner PIN hash) or server time', () {
-    final ownerAuthority = AsymmetricClockUnlockAuthority.generate();
-    final guard = UtcClockGuard(
+  test('Part 4 #12: UTC clock rollback warns & sells using monotonic timestamps, survives restarts, caps at 24h cumulative unverified usage, never rewrites printed dates, and resets online', () {
+    var guard = UtcClockRollbackGuard(
       initialUtcAt: DateTime.utc(2026, 12, 14, 10, 0),
-      ownerPublicKey: ownerAuthority.ownerPublicKey,
     );
 
-    // 4-minute backward shift allowed (DST / TZ has zero effect in UTC).
-    expect(guard.evaluateLocalClock(DateTime.utc(2026, 12, 14, 9, 56)), isTrue);
-    expect(guard.sellingBlocked, isFalse);
+    // 4-minute backward shift allowed normally (DST/TZ immune in UTC).
+    expect(guard.evaluateClock(DateTime.utc(2026, 12, 14, 9, 56)), isTrue);
+    expect(guard.isTimeUnverifiedMode, isFalse);
 
-    // 6-minute backward shift blocks selling, creates random challenge, and logs incident.
-    expect(guard.evaluateLocalClock(DateTime.utc(2026, 12, 14, 9, 54)), isFalse);
-    expect(guard.sellingBlocked, isTrue);
-    expect(guard.activeChallenge, isNotNull);
-    expect(guard.loggedEvents.last, startsWith('clock_backward_blocked'));
-
-    // Forged/invalid signature fails and logs.
-    expect(
-      guard.unlockWithOwnerSignedToken(
-        signatureToken: 'dead:beef',
-        currentLocalUtc: DateTime.utc(2026, 12, 14, 9, 54),
-      ),
-      isFalse,
+    // Issue verified doc at 10:00.
+    final verifiedDoc = guard.issueOfflineDocument(
+      docId: 'inv-verified-1',
+      currentOsUtc: DateTime.utc(2026, 12, 14, 10, 0),
     );
-    expect(guard.sellingBlocked, isTrue);
+    expect(verifiedDoc.isTimeUnverified, isFalse);
 
-    // Owner signs the challenge on Owner's device -> employee PC verifies with public key & unlocks.
-    final signedToken = ownerAuthority.signUnlockChallenge(guard.activeChallenge!);
-    expect(
-      guard.unlockWithOwnerSignedToken(
-        signatureToken: signedToken,
-        currentLocalUtc: DateTime.utc(2026, 12, 14, 9, 54),
-      ),
-      isTrue,
+    // Roll back OS clock 3 hours (07:00 < 10:00 - 5m): keep selling with warning & monotonic timestamp >= 10:00.
+    guard.evaluateClock(DateTime.utc(2026, 12, 14, 7, 0));
+    guard.advanceMonotonicAppTime(const Duration(minutes: 10));
+    final unverifiedDoc = guard.issueOfflineDocument(
+      docId: 'inv-unverified-1',
+      currentOsUtc: DateTime.utc(2026, 12, 14, 7, 0),
     );
-    expect(guard.sellingBlocked, isFalse);
-    expect(guard.loggedEvents.last, startsWith('clock_unlocked_by_owner_signature'));
+    expect(unverifiedDoc.isTimeUnverified, isTrue);
+    expect(unverifiedDoc.effectiveCreatedAtUtc, DateTime.utc(2026, 12, 14, 10, 10));
+    expect(unverifiedDoc.printedDateUtc, DateTime.utc(2026, 12, 14, 10, 10));
+    expect(unverifiedDoc.warningMessage, isNotNull);
 
-    // Another >5m drop gets cleared and reset when online server time arrives.
-    expect(guard.evaluateLocalClock(DateTime.utc(2026, 12, 14, 9, 40)), isFalse);
-    guard.syncOnlineServerTime(DateTime.utc(2026, 12, 14, 10, 15));
-    expect(guard.sellingBlocked, isFalse);
-    expect(guard.lastKnownUtcAt, DateTime.utc(2026, 12, 14, 10, 15));
-    expect(guard.loggedEvents.last, startsWith('clock_unlocked_by_server_time'));
+    // App restart preserves unverified mode, monotonic floor, cumulative usage, and original printed date!
+    guard = guard.simulateAppRestart();
+    guard.advanceMonotonicAppTime(const Duration(hours: 23, minutes: 50));
+    expect(guard.canSellOffline, isFalse); // 10m + 23h50m = 24h cap reached -> requires internet!
+    expect(unverifiedDoc.printedDateUtc, DateTime.utc(2026, 12, 14, 10, 10)); // Never rewritten!
+
+    // Online sync resets clock cleanly & returns unverified docs for Owner report.
+    final flaggedForOwner = guard.syncOnlineServerTime(DateTime.utc(2026, 12, 15, 10, 20));
+    expect(guard.canSellOffline, isTrue);
+    expect(guard.isTimeUnverifiedMode, isFalse);
+    expect(guard.unverifiedAppUsageMs, 0);
+    expect(flaggedForOwner.map((d) => d.docId).toList(), ['inv-unverified-1']);
   });
 }

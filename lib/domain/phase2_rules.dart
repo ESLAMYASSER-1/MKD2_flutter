@@ -1,13 +1,42 @@
-/// Pure-Dart domain models and rules introduced in the Phase 2 Part 2 & Part 4 reviews.
+/// Pure-Dart domain models and rules introduced in the Phase 2 design reviews.
 library;
 
-import 'dart:convert';
-import 'dart:math';
-import 'dart:typed_data';
-
-import 'package:pointycastle/export.dart';
-
 import 'accounting/accounting_journal_spec.dart';
+
+/// Round 4 #6: Standard conflict types on `sync_conflicts` including rejected operations & clock skew.
+class SyncConflictTypes {
+  static const stockShortage = 'stock_shortage';
+  static const creditLimit = 'credit_limit';
+  static const duplicateReturn = 'duplicate_return';
+  static const duplicateReturnCashPaid = 'duplicate_return_cash_paid';
+  static const unavailableTransfer = 'unavailable_transfer';
+  static const deactivatedUser = 'deactivated_user';
+  static const totalsMismatch = 'totals_mismatch';
+  static const belowCost = 'below_cost';
+  static const latePeriod = 'late_period';
+  static const offlineShiftMerged = 'offline_shift_merged';
+  static const shiftPostCloseOwnerCashout = 'shift_post_close_owner_cashout';
+  static const timeUnverifiedRecords = 'time_unverified_records';
+  static const rejectedOperation = 'rejected_operation';
+  static const clockSkew = 'clock_skew';
+
+  static const all = {
+    stockShortage,
+    creditLimit,
+    duplicateReturn,
+    duplicateReturnCashPaid,
+    unavailableTransfer,
+    deactivatedUser,
+    totalsMismatch,
+    belowCost,
+    latePeriod,
+    offlineShiftMerged,
+    shiftPostCloseOwnerCashout,
+    timeUnverifiedRecords,
+    rejectedOperation,
+    clockSkew,
+  };
+}
 
 /// Rule 1: Line-scoped uniqueness key for stock_movements.
 class StockMovementKey {
@@ -213,6 +242,10 @@ class CashboxShiftRecord {
   final int openingCashPiasters;
   final ShiftStatus status;
   final String? mergedIntoShiftId;
+  final int ownerCashoutTotalPiasters;
+  final int? countedCashPiasters;
+  final int? expectedCashPiasters;
+  final int? differencePiasters;
 
   const CashboxShiftRecord({
     required this.id,
@@ -223,6 +256,59 @@ class CashboxShiftRecord {
     required this.openingCashPiasters,
     required this.status,
     this.mergedIntoShiftId,
+    this.ownerCashoutTotalPiasters = 0,
+    this.countedCashPiasters,
+    this.expectedCashPiasters,
+    this.differencePiasters,
+  });
+
+  CashboxShiftRecord copyWith({
+    ShiftStatus? status,
+    String? mergedIntoShiftId,
+    int? ownerCashoutTotalPiasters,
+    int? countedCashPiasters,
+    int? expectedCashPiasters,
+    int? differencePiasters,
+  }) =>
+      CashboxShiftRecord(
+        id: id,
+        clientTxUuid: clientTxUuid,
+        branchId: branchId,
+        openedBy: openedBy,
+        openedAt: openedAt,
+        openingCashPiasters: openingCashPiasters,
+        status: status ?? this.status,
+        mergedIntoShiftId: mergedIntoShiftId ?? this.mergedIntoShiftId,
+        ownerCashoutTotalPiasters:
+            ownerCashoutTotalPiasters ?? this.ownerCashoutTotalPiasters,
+        countedCashPiasters: countedCashPiasters ?? this.countedCashPiasters,
+        expectedCashPiasters: expectedCashPiasters ?? this.expectedCashPiasters,
+        differencePiasters: differencePiasters ?? this.differencePiasters,
+      );
+}
+
+class EmployeeShiftSummary {
+  final String shiftId;
+  final int openingCashPiasters;
+  final int nonConfidentialNetFlowPiasters;
+
+  /// Single opaque aggregate of cash owner withdrawals + cash confidential salaries.
+  /// Contains ZERO names, categories, or itemized lines.
+  final int ownerCashoutTotalPiasters;
+  final String ownerCashoutDisplayLabel;
+  final int expectedCashPiasters;
+  final int? countedCashPiasters;
+  final int? differencePiasters;
+
+  const EmployeeShiftSummary({
+    required this.shiftId,
+    required this.openingCashPiasters,
+    required this.nonConfidentialNetFlowPiasters,
+    required this.ownerCashoutTotalPiasters,
+    this.ownerCashoutDisplayLabel = 'Owner cash-out',
+    required this.expectedCashPiasters,
+    this.countedCashPiasters,
+    this.differencePiasters,
   });
 }
 
@@ -337,6 +423,78 @@ class OfflineShiftCoordinator {
       ),
     );
   }
+
+  /// Round 3 #11: Records confidential cash salary or owner withdrawal against the branch shift.
+  /// Employee PCs receive ONLY `ownerCashoutTotalPiasters` with zero names/categories/lines.
+  /// If it arrives after shift close, recalculates expected cash & difference and alerts the Owner.
+  void recordConfidentialOwnerCashout({
+    required String shiftId,
+    required int cashAmountPiasters,
+  }) {
+    final current = shiftsById[shiftId];
+    if (current == null) {
+      throw StateError('Unknown shift $shiftId');
+    }
+    final canonicalId = current.mergedIntoShiftId ?? current.id;
+    final shift = shiftsById[canonicalId]!;
+    final updatedCashout = shift.ownerCashoutTotalPiasters + cashAmountPiasters;
+
+    if (shift.status == ShiftStatus.closed && shift.countedCashPiasters != null) {
+      final nonConfFlow = _nonConfidentialFlow(shift.id);
+      final newExpected =
+          shift.openingCashPiasters + nonConfFlow - updatedCashout;
+      final newDiff = shift.countedCashPiasters! - newExpected;
+      shiftsById[shift.id] = shift.copyWith(
+        ownerCashoutTotalPiasters: updatedCashout,
+        expectedCashPiasters: newExpected,
+        differencePiasters: newDiff,
+      );
+      ownerAlerts.add(
+        'post_close_owner_cashout_recalculated:shift=${shift.id}:cashout=$updatedCashout:diff=$newDiff',
+      );
+    } else {
+      shiftsById[shift.id] =
+          shift.copyWith(ownerCashoutTotalPiasters: updatedCashout);
+    }
+  }
+
+  CashboxShiftRecord closeShift({
+    required String shiftId,
+    required int countedCashPiasters,
+  }) {
+    final shift = shiftsById[shiftId]!;
+    final nonConfFlow = _nonConfidentialFlow(shiftId);
+    final expected =
+        shift.openingCashPiasters + nonConfFlow - shift.ownerCashoutTotalPiasters;
+    final closed = shift.copyWith(
+      status: ShiftStatus.closed,
+      countedCashPiasters: countedCashPiasters,
+      expectedCashPiasters: expected,
+      differencePiasters: countedCashPiasters - expected,
+    );
+    shiftsById[shiftId] = closed;
+    return closed;
+  }
+
+  EmployeeShiftSummary employeeViewForShift(String shiftId) {
+    final shift = shiftsById[shiftId]!;
+    final nonConfFlow = _nonConfidentialFlow(shiftId);
+    final expected =
+        shift.openingCashPiasters + nonConfFlow - shift.ownerCashoutTotalPiasters;
+    return EmployeeShiftSummary(
+      shiftId: shift.id,
+      openingCashPiasters: shift.openingCashPiasters,
+      nonConfidentialNetFlowPiasters: nonConfFlow,
+      ownerCashoutTotalPiasters: shift.ownerCashoutTotalPiasters,
+      expectedCashPiasters: shift.expectedCashPiasters ?? expected,
+      countedCashPiasters: shift.countedCashPiasters,
+      differencePiasters: shift.differencePiasters,
+    );
+  }
+
+  int _nonConfidentialFlow(String shiftId) => movements
+      .where((m) => m.shiftId == shiftId)
+      .fold<int>(0, (sum, m) => sum + m.amountPiasters);
 }
 
 /// Rules 6 & 7: Per-line warranty starting on the first delivery date + delivery records.
@@ -579,21 +737,46 @@ class CommitSerializedSyncStore {
   int _nextSeq = 100;
   final Map<String, SyncRowRecord> _committed = {};
 
-  /// Acquires commit lock at transaction finalization so sync_seq strictly matches commit order.
-  SyncRowRecord commitWrite(PendingWriteTx tx) {
-    final existing = _committed[tx.rowId];
-    if (tx.isUpdate && existing == null) {
-      throw StateError('Cannot update missing row ${tx.rowId}');
+  /// Round 3 #3: Every write RPC acquires `pg_advisory_xact_lock('global_sync_seq')` at the
+  /// very START of the RPC BEFORE acquiring row locks (`FOR UPDATE`), eliminating AB-BA deadlocks
+  /// while guaranteeing commit_order == sync_seq order.
+  final List<String> lockAcquisitionTrace = [];
+  bool _advisoryLockHeld = false;
+  final Set<String> _rowLocksHeld = {};
+
+  SyncRowRecord commitWrite(PendingWriteTx tx, {List<String> rowKeys = const []}) {
+    // Step 1: Global advisory lock MUST precede any row lock.
+    if (_rowLocksHeld.isNotEmpty) {
+      throw StateError('AB-BA deadlock hazard: row lock held before advisory lock');
     }
-    _nextSeq++;
-    final record = SyncRowRecord(
-      id: tx.rowId,
-      payload: tx.payload,
-      syncSeq: _nextSeq,
-      version: (existing?.version ?? 0) + 1,
-    );
-    _committed[tx.rowId] = record;
-    return record;
+    _advisoryLockHeld = true;
+    lockAcquisitionTrace.add('${tx.txId}:acquire_advisory_lock');
+    try {
+      for (final key in rowKeys) {
+        if (!_advisoryLockHeld) {
+          throw StateError('Row lock attempted without global advisory lock');
+        }
+        _rowLocksHeld.add(key);
+        lockAcquisitionTrace.add('${tx.txId}:row_lock:$key');
+      }
+      final existing = _committed[tx.rowId];
+      if (tx.isUpdate && existing == null) {
+        throw StateError('Cannot update missing row ${tx.rowId}');
+      }
+      _nextSeq++;
+      final record = SyncRowRecord(
+        id: tx.rowId,
+        payload: tx.payload,
+        syncSeq: _nextSeq,
+        version: (existing?.version ?? 0) + 1,
+      );
+      _committed[tx.rowId] = record;
+      lockAcquisitionTrace.add('${tx.txId}:commit_seq:${record.syncSeq}');
+      return record;
+    } finally {
+      _rowLocksHeld.clear();
+      _advisoryLockHeld = false;
+    }
   }
 
   List<SyncRowRecord> pullAfter(int cursor) {
@@ -683,12 +866,30 @@ class EmptyProjectAuthStore {
   }
 }
 
-/// Blocker 6 & Security 17: Role-aware pull filtering (Owner gets everything; Employee gets 2yr sales & no salaries/withdrawals).
+/// Blocker 6, Round 3 #4 & Security 17: Role-aware pull filtering.
+/// Owner gets everything; Employee gets last 2 years + any invoice regardless of age matching
+/// real schema columns: remainingPiasters > 0 (after later payments), status IN ('pending_delivery','partially_delivered'),
+/// or unpaid installment_schedules (status IN ('pending','partial')).
 class SyncSalesDocMeta {
   final String id;
   final DateTime serverCreatedAtUtc;
+  final String status;
+  final int remainingPiasters;
+  final bool hasUnpaidInstallments;
 
-  const SyncSalesDocMeta({required this.id, required this.serverCreatedAtUtc});
+  const SyncSalesDocMeta({
+    required this.id,
+    required this.serverCreatedAtUtc,
+    this.status = 'posted',
+    this.remainingPiasters = 0,
+    this.hasUnpaidInstallments = false,
+  });
+
+  bool get isRequiredOpenPullDoc =>
+      remainingPiasters > 0 ||
+      status == 'pending_delivery' ||
+      status == 'partially_delivered' ||
+      hasUnpaidInstallments;
 }
 
 List<SyncSalesDocMeta> filterSalesDocsForPull({
@@ -701,7 +902,11 @@ List<SyncSalesDocMeta> filterSalesDocsForPull({
   }
   final twoYearsAgo = DateTime.utc(nowUtc.year - 2, nowUtc.month, nowUtc.day);
   return serverDocs
-      .where((d) => !d.serverCreatedAtUtc.isBefore(twoYearsAgo))
+      .where(
+        (d) =>
+            !d.serverCreatedAtUtc.isBefore(twoYearsAgo) ||
+            d.isRequiredOpenPullDoc,
+      )
       .toList();
 }
 
@@ -749,51 +954,135 @@ List<CashMovementSyncRow> filterCashMovementsForRole({
       .toList();
 }
 
-/// Blocker 7: Pull updates server_quantity without overwriting unsynced pending outbox deltas.
+class LocalStockDelta {
+  final String clientTxUuid;
+  final int qtyDeltaThousandths;
+  final int reservedDeltaThousandths;
+  OutboxStatus status;
+  final bool goodsPhysicallyMoved;
+  int? committedServerSyncSeq;
+
+  LocalStockDelta({
+    required this.clientTxUuid,
+    this.qtyDeltaThousandths = 0,
+    this.reservedDeltaThousandths = 0,
+    this.status = OutboxStatus.pending,
+    this.goodsPhysicallyMoved = true,
+    this.committedServerSyncSeq,
+  });
+
+  bool get isCountedInEffectiveStock =>
+      status == OutboxStatus.pending ||
+      status == OutboxStatus.synced ||
+      ((status == OutboxStatus.rejectedReview ||
+              status == OutboxStatus.heldDependency) &&
+          goodsPhysicallyMoved);
+}
+
+/// Blocker 7 & Round 3 #5: Pull updates server_quantity without dropping local deltas until
+/// incremental pull confirms `pullServerSyncSeq >= committedServerSyncSeq`. Also retains
+/// `rejected_review` and `held_dependency` deltas where goods physically moved.
 class EffectiveLocalStock {
   int serverQtyThousandths;
   int serverReservedThousandths;
-  final Map<String, int> pendingQtyDeltasByTx = {};
-  final Map<String, int> pendingReservedDeltasByTx = {};
+  int lastPullSyncSeq;
+  final Map<String, LocalStockDelta> _deltasByTx = {};
 
   EffectiveLocalStock({
     required this.serverQtyThousandths,
     this.serverReservedThousandths = 0,
+    this.lastPullSyncSeq = 0,
   });
 
   void recordLocalPendingOp({
     required String clientTxUuid,
     int qtyDeltaThousandths = 0,
     int reservedDeltaThousandths = 0,
+    bool goodsPhysicallyMoved = true,
   }) {
-    if (qtyDeltaThousandths != 0) {
-      pendingQtyDeltasByTx[clientTxUuid] = qtyDeltaThousandths;
+    _deltasByTx[clientTxUuid] = LocalStockDelta(
+      clientTxUuid: clientTxUuid,
+      qtyDeltaThousandths: qtyDeltaThousandths,
+      reservedDeltaThousandths: reservedDeltaThousandths,
+      status: OutboxStatus.pending,
+      goodsPhysicallyMoved: goodsPhysicallyMoved,
+    );
+  }
+
+  /// Marks outbox item synced at [committedServerSyncSeq], WITHOUT dropping its local delta
+  /// until a subsequent pull reaches that seq!
+  void markPushSucceededAwaitingPull({
+    required String clientTxUuid,
+    required int committedServerSyncSeq,
+  }) {
+    final delta = _deltasByTx[clientTxUuid];
+    if (delta != null) {
+      delta.status = OutboxStatus.synced;
+      delta.committedServerSyncSeq = committedServerSyncSeq;
     }
-    if (reservedDeltaThousandths != 0) {
-      pendingReservedDeltasByTx[clientTxUuid] = reservedDeltaThousandths;
+  }
+
+  void markRejectedOrHeld({
+    required String clientTxUuid,
+    required OutboxStatus status,
+    required bool goodsPhysicallyMoved,
+  }) {
+    if (status != OutboxStatus.rejectedReview &&
+        status != OutboxStatus.heldDependency) {
+      throw ArgumentError('Expected rejectedReview or heldDependency');
     }
+    final existing = _deltasByTx[clientTxUuid];
+    if (existing == null) return;
+    if (!goodsPhysicallyMoved) {
+      _deltasByTx.remove(clientTxUuid);
+      return;
+    }
+    existing.status = status;
+  }
+
+  void resolveOwnerReviewDelta(String clientTxUuid) {
+    _deltasByTx.remove(clientTxUuid);
   }
 
   void applyServerPull({
     required int newServerQtyThousandths,
     int newServerReservedThousandths = 0,
+    int? pullServerSyncSeq,
     Set<String> committedOrRejectedTxUuids = const {},
   }) {
     serverQtyThousandths = newServerQtyThousandths;
     serverReservedThousandths = newServerReservedThousandths;
+    if (pullServerSyncSeq != null) {
+      lastPullSyncSeq = pullServerSyncSeq;
+      _deltasByTx.removeWhere(
+        (_, d) =>
+            d.status == OutboxStatus.synced &&
+            d.committedServerSyncSeq != null &&
+            d.committedServerSyncSeq! <= pullServerSyncSeq,
+      );
+    }
     for (final tx in committedOrRejectedTxUuids) {
-      pendingQtyDeltasByTx.remove(tx);
-      pendingReservedDeltasByTx.remove(tx);
+      final d = _deltasByTx[tx];
+      if (d == null) continue;
+      if (!((d.status == OutboxStatus.rejectedReview ||
+              d.status == OutboxStatus.heldDependency) &&
+          d.goodsPhysicallyMoved)) {
+        _deltasByTx.remove(tx);
+      }
     }
   }
 
   int get effectivePhysicalQtyThousandths =>
       serverQtyThousandths +
-      pendingQtyDeltasByTx.values.fold<int>(0, (s, v) => s + v);
+      _deltasByTx.values
+          .where((d) => d.isCountedInEffectiveStock)
+          .fold<int>(0, (s, v) => s + v.qtyDeltaThousandths);
 
   int get effectiveReservedQtyThousandths =>
       serverReservedThousandths +
-      pendingReservedDeltasByTx.values.fold<int>(0, (s, v) => s + v);
+      _deltasByTx.values
+          .where((d) => d.isCountedInEffectiveStock)
+          .fold<int>(0, (s, v) => s + v.reservedDeltaThousandths);
 
   int get effectiveSellableQtyThousandths =>
       effectivePhysicalQtyThousandths - effectiveReservedQtyThousandths;
@@ -816,6 +1105,7 @@ enum InvoicePaperSize {
 enum InvoiceOrientation { portrait, landscape }
 
 class InvoiceSettingsConfig {
+  final String? branchId;
   final InvoicePaperSize paperSize;
   final double? customWidthMm;
   final double? customHeightMm;
@@ -828,6 +1118,8 @@ class InvoiceSettingsConfig {
   final String? logoBase64;
   final bool showItemNumbering;
   final bool showCode;
+  final bool showColor;
+  final bool showSize;
   final bool showItemName;
   final bool showQuantity;
   final bool showUnitPrice;
@@ -840,7 +1132,8 @@ class InvoiceSettingsConfig {
   final bool showCommissionLine;
   final bool showPaidRemaining;
 
-  const InvoiceSettingsConfig({
+  InvoiceSettingsConfig({
+    this.branchId,
     required this.paperSize,
     this.customWidthMm,
     this.customHeightMm,
@@ -853,6 +1146,8 @@ class InvoiceSettingsConfig {
     this.logoBase64,
     this.showItemNumbering = true,
     this.showCode = true,
+    this.showColor = true,
+    this.showSize = true,
     this.showItemName = true,
     this.showQuantity = true,
     this.showUnitPrice = true,
@@ -864,14 +1159,44 @@ class InvoiceSettingsConfig {
     this.showDeliveryLine = true,
     this.showCommissionLine = true,
     this.showPaidRemaining = true,
-  }) : assert(
-          paperSize != InvoicePaperSize.custom ||
-              (customWidthMm != null &&
-                  customWidthMm > 0 &&
-                  customHeightMm != null &&
-                  customHeightMm > 0),
-          'Custom paper size requires positive width and height in mm.',
-        );
+  }) {
+    if (paperSize == InvoicePaperSize.custom &&
+        (customWidthMm == null ||
+            customWidthMm! <= 0 ||
+            customHeightMm == null ||
+            customHeightMm! <= 0)) {
+      throw ArgumentError(
+        'Custom paper size requires positive width and height in mm.',
+      );
+    }
+    if (!showItemName ||
+        !showQuantity ||
+        !showUnitPrice ||
+        !showLineTotal ||
+        !showPaidRemaining) {
+      throw ArgumentError(
+        'Required invoice columns and totals (itemName, quantity, unitPrice, lineTotal, paidRemaining) cannot be hidden.',
+      );
+    }
+  }
+}
+
+/// Round 3 #8: Enforces PostgreSQL `UNIQUE NULLS NOT DISTINCT (branch_id, paper_size)`.
+class InvoiceSettingsRegistry {
+  final Map<String, InvoiceSettingsConfig> _byScopeKey = {};
+
+  static String _key(String? branchId, InvoicePaperSize size) =>
+      '${branchId ?? '<GLOBAL>'}::${size.name}';
+
+  void insertSetting(InvoiceSettingsConfig config) {
+    final k = _key(config.branchId, config.paperSize);
+    if (_byScopeKey.containsKey(k)) {
+      throw StateError(
+        'Duplicate invoice_settings for branchId=${config.branchId} paperSize=${config.paperSize.name}',
+      );
+    }
+    _byScopeKey[k] = config;
+  }
 }
 
 /// Item 13: Installment schedule supporting either invoice_id OR opening_balance_id (XOR).
@@ -984,132 +1309,164 @@ bool canManageProducts({
 }) =>
     isOwner && isOnline;
 
-/// Part 4 Rule 9 & Security 16: UTC-only clock guard with 5-minute backward tolerance,
-/// authoritative online reset, ECDSA P-256 asymmetric Owner unlock (no Owner PIN hash on employee PC),
-/// and full incident logging.
-class AsymmetricClockUnlockAuthority {
-  final ECPrivateKey _ownerPrivateKey;
-  final ECPublicKey ownerPublicKey;
+/// Round 3 #12: Offline UTC clock rollback protection without blocking initial sales:
+/// - Compares strictly in UTC (immune to DST/timezone).
+/// - Rollback <= 5 min: normal operation.
+/// - Rollback > 5 min offline: keeps selling with warning, timestamps via
+///   `max(osUtc, lastKnownUtcAt + elapsedMonotonicSinceCheckpoint)`, flags records
+///   `isTimeUnverified = true`, never rewrites printed dates, persists cumulative
+///   unverified app usage across restarts, and requires internet once cumulative
+///   unverified usage hits 24 hours.
+class TimestampedDocResult {
+  final String docId;
+  final DateTime effectiveCreatedAtUtc;
+  final DateTime printedDateUtc;
+  final bool isTimeUnverified;
+  final String? warningMessage;
 
-  AsymmetricClockUnlockAuthority._(this._ownerPrivateKey, this.ownerPublicKey);
-
-  factory AsymmetricClockUnlockAuthority.generate() {
-    final domain = ECDomainParameters('secp256r1');
-    final rng = FortunaRandom()..seed(KeyParameter(_deterministicSeed()));
-    final gen = ECKeyGenerator()
-      ..init(ParametersWithRandom(ECKeyGeneratorParameters(domain), rng));
-    final pair = gen.generateKeyPair();
-    return AsymmetricClockUnlockAuthority._(
-      pair.privateKey as ECPrivateKey,
-      pair.publicKey as ECPublicKey,
-    );
-  }
-
-  static Uint8List _deterministicSeed() {
-    final r = Random.secure();
-    return Uint8List.fromList(List.generate(32, (_) => r.nextInt(256)));
-  }
-
-  String signUnlockChallenge(String challenge) {
-    final signer = ECDSASigner(SHA256Digest())
-      ..init(
-        true,
-        ParametersWithRandom(
-          PrivateKeyParameter<ECPrivateKey>(_ownerPrivateKey),
-          FortunaRandom()..seed(KeyParameter(_deterministicSeed())),
-        ),
-      );
-    final sig =
-        signer.generateSignature(Uint8List.fromList(utf8.encode(challenge)))
-            as ECSignature;
-    return '${sig.r.toRadixString(16)}:${sig.s.toRadixString(16)}';
-  }
-
-  static bool verifyUnlockSignature({
-    required ECPublicKey publicKey,
-    required String challenge,
-    required String signatureToken,
-  }) {
-    final parts = signatureToken.split(':');
-    if (parts.length != 2) return false;
-    final r = BigInt.tryParse(parts[0], radix: 16);
-    final s = BigInt.tryParse(parts[1], radix: 16);
-    if (r == null || s == null) return false;
-    final verifier = ECDSASigner(SHA256Digest())
-      ..init(false, PublicKeyParameter<ECPublicKey>(publicKey));
-    return verifier.verifySignature(
-      Uint8List.fromList(utf8.encode(challenge)),
-      ECSignature(r, s),
-    );
-  }
+  const TimestampedDocResult({
+    required this.docId,
+    required this.effectiveCreatedAtUtc,
+    required this.printedDateUtc,
+    required this.isTimeUnverified,
+    this.warningMessage,
+  });
 }
 
-class UtcClockGuard {
+class UtcClockRollbackGuard {
   static const maxBackwardTolerance = Duration(minutes: 5);
+  static const maxUnverifiedAppUsage = Duration(hours: 24);
 
-  final ECPublicKey? ownerPublicKey;
   DateTime lastKnownUtcAt;
-  bool sellingBlocked = false;
-  String? activeChallenge;
+  bool isTimeUnverifiedMode;
+  int unverifiedAppUsageMs;
+  bool internetRequiredToResume = false;
+  int _elapsedInCurrentSessionMs = 0;
+  final List<TimestampedDocResult> recordedDocs = [];
   final List<String> loggedEvents = [];
 
-  UtcClockGuard({
+  UtcClockRollbackGuard({
     required DateTime initialUtcAt,
-    this.ownerPublicKey,
+    this.isTimeUnverifiedMode = false,
+    this.unverifiedAppUsageMs = 0,
   }) : lastKnownUtcAt = initialUtcAt.toUtc();
 
-  void syncOnlineServerTime(DateTime serverNowUtc) {
-    final serverUtc = serverNowUtc.toUtc();
-    lastKnownUtcAt = serverUtc;
-    activeChallenge = null;
-    if (sellingBlocked) {
-      sellingBlocked = false;
-      loggedEvents.add('clock_unlocked_by_server_time:${serverUtc.toIso8601String()}');
-    }
+  bool get canSellOffline => !internetRequiredToResume;
+
+  /// Round 4 #8: Returns protected UTC time `max(osUtc, lastKnownUtcAt + elapsedMonotonicMs)`
+  /// so rolling the raw computer OS clock backward never bypasses elapsed checks.
+  DateTime protectedNowUtc(DateTime currentOsUtc) {
+    final os = currentOsUtc.toUtc();
+    final monotonicFloor =
+        lastKnownUtcAt.add(Duration(milliseconds: _elapsedInCurrentSessionMs));
+    return os.isAfter(monotonicFloor) ? os : monotonicFloor;
   }
 
-  bool evaluateLocalClock(DateTime currentLocalUtc) {
-    final current = currentLocalUtc.toUtc();
-    final earliestAllowed = lastKnownUtcAt.subtract(maxBackwardTolerance);
-    if (current.isBefore(earliestAllowed)) {
-      sellingBlocked = true;
-      activeChallenge ??=
-          'CHK-${current.millisecondsSinceEpoch}-${Random.secure().nextInt(999999)}';
-      loggedEvents.add(
-        'clock_backward_blocked:last=${lastKnownUtcAt.toIso8601String()}:current=${current.toIso8601String()}',
-      );
-      return false;
-    }
-    if (current.isAfter(lastKnownUtcAt)) {
-      lastKnownUtcAt = current;
-    }
-    return !sellingBlocked;
-  }
-
-  /// Security 16: Employee PC verifies an asymmetric Owner signature using public key only (no Owner PIN hash stored).
-  bool unlockWithOwnerSignedToken({
-    required String signatureToken,
-    required DateTime currentLocalUtc,
+  /// Round 4 #8: Evaluates the 72-hour offline login expiry using protected time, NOT raw OS clock.
+  bool is72HourOfflineExpired({
+    required DateTime lastOnlineVerifiedAtUtc,
+    required DateTime currentOsUtc,
   }) {
-    final key = ownerPublicKey;
-    final challenge = activeChallenge;
-    if (key == null || challenge == null) {
-      loggedEvents.add('clock_unlock_failed_missing_challenge');
-      return false;
+    final protected = protectedNowUtc(currentOsUtc);
+    return protected.difference(lastOnlineVerifiedAtUtc.toUtc()) >
+        const Duration(hours: 72);
+  }
+
+  /// Advances simulated app monotonic clock while app is running.
+  void advanceMonotonicAppTime(Duration elapsed) {
+    final ms = elapsed.inMilliseconds;
+    if (ms <= 0) return;
+    _elapsedInCurrentSessionMs += ms;
+    if (isTimeUnverifiedMode) {
+      unverifiedAppUsageMs += ms;
+      if (unverifiedAppUsageMs >= maxUnverifiedAppUsage.inMilliseconds) {
+        internetRequiredToResume = true;
+        loggedEvents.add('clock_unverified_24h_cap_reached');
+      }
     }
-    final valid = AsymmetricClockUnlockAuthority.verifyUnlockSignature(
-      publicKey: key,
-      challenge: challenge,
-      signatureToken: signatureToken,
+  }
+
+  /// Evaluates current OS UTC clock and returns whether offline sale is allowed, plus
+  /// warning state if rolled back > 5 minutes.
+  bool evaluateClock(DateTime currentOsUtc) {
+    final os = currentOsUtc.toUtc();
+    final earliestAllowed = lastKnownUtcAt.subtract(maxBackwardTolerance);
+    if (os.isBefore(earliestAllowed)) {
+      if (!isTimeUnverifiedMode) {
+        isTimeUnverifiedMode = true;
+        loggedEvents.add(
+          'clock_rollback_warning:last=${lastKnownUtcAt.toIso8601String()}:os=${os.toIso8601String()}',
+        );
+      }
+    } else if (!isTimeUnverifiedMode && os.isAfter(lastKnownUtcAt)) {
+      lastKnownUtcAt = os;
+      _elapsedInCurrentSessionMs = 0;
+    }
+    return canSellOffline;
+  }
+
+  /// Creates/timestamps an offline sale/document. Throws StateError if 24h cap reached.
+  TimestampedDocResult issueOfflineDocument({
+    required String docId,
+    required DateTime currentOsUtc,
+  }) {
+    evaluateClock(currentOsUtc);
+    if (internetRequiredToResume) {
+      throw StateError(
+        'Offline selling paused after 24 cumulative hours in time-unverified mode; internet connection required.',
+      );
+    }
+    final os = currentOsUtc.toUtc();
+    final monotonicFloor =
+        lastKnownUtcAt.add(Duration(milliseconds: _elapsedInCurrentSessionMs));
+    final effectiveTs = os.isAfter(monotonicFloor) ? os : monotonicFloor;
+
+    final result = TimestampedDocResult(
+      docId: docId,
+      effectiveCreatedAtUtc: effectiveTs,
+      printedDateUtc: effectiveTs,
+      isTimeUnverified: isTimeUnverifiedMode,
+      warningMessage: isTimeUnverifiedMode
+          ? 'تحذير: وقت الجهاز متأخر — المستند مسجل كوقت غير موثق'
+          : null,
     );
-    if (!valid) {
-      loggedEvents.add('clock_unlock_failed_invalid_signature');
-      return false;
+    recordedDocs.add(result);
+    return result;
+  }
+
+  /// Persists state across app restart, folding session monotonic elapsed onto lastKnownUtcAt.
+  UtcClockRollbackGuard simulateAppRestart() {
+    final checkpointUtc =
+        lastKnownUtcAt.add(Duration(milliseconds: _elapsedInCurrentSessionMs));
+    final restarted = UtcClockRollbackGuard(
+      initialUtcAt: checkpointUtc,
+      isTimeUnverifiedMode: isTimeUnverifiedMode,
+      unverifiedAppUsageMs: unverifiedAppUsageMs,
+    );
+    restarted.internetRequiredToResume = internetRequiredToResume;
+    restarted.recordedDocs.addAll(recordedDocs);
+    restarted.loggedEvents.addAll(loggedEvents);
+    return restarted;
+  }
+
+  /// Online authoritative reset — resets `lastKnownUtcAt` even if OS clock was wrongly ahead
+  /// and then corrected; clears unverified mode and returns unverified doc IDs for Owner report.
+  List<TimestampedDocResult> syncOnlineServerTime(DateTime serverNowUtc, {DateTime? rawOsUtc}) {
+    final serverUtc = serverNowUtc.toUtc();
+    if (rawOsUtc != null) {
+      final skew = rawOsUtc.toUtc().difference(serverUtc).abs();
+      if (skew > const Duration(minutes: 10)) {
+        loggedEvents.add(
+          '${SyncConflictTypes.clockSkew}:delta_s=${skew.inSeconds}',
+        );
+      }
     }
-    sellingBlocked = false;
-    activeChallenge = null;
-    lastKnownUtcAt = currentLocalUtc.toUtc();
-    loggedEvents.add('clock_unlocked_by_owner_signature:${lastKnownUtcAt.toIso8601String()}');
-    return true;
+    lastKnownUtcAt = serverUtc;
+    _elapsedInCurrentSessionMs = 0;
+    isTimeUnverifiedMode = false;
+    unverifiedAppUsageMs = 0;
+    internetRequiredToResume = false;
+    loggedEvents.add('clock_reset_by_server_time:${serverUtc.toIso8601String()}');
+    return recordedDocs.where((d) => d.isTimeUnverified).toList();
   }
 }
