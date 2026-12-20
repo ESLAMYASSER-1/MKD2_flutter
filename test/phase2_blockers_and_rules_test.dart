@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_manager/domain/accounting/accounting_journal_spec.dart';
+import 'package:shop_manager/domain/phase2_round4_rules.dart';
 import 'package:shop_manager/domain/phase2_rules.dart';
 
 void main() {
@@ -184,20 +185,44 @@ void main() {
     expect(debtCase.cancellationEntry, isNull); // already booked cleanly on delivery
   });
 
-  test('Item 11: Virtual Set price splits proportionally across components and caps single-part return to allocated share', () {
-    // Bowl (2000) + Tank (1000) + Seat (600) = 3600 standalone; Set price = 3000 EGP (300000 piasters).
-    final alloc = engine.allocateSetPriceToComponents(
-      setNetTotalPiasters: 300000,
+  test('Round 4 #4: Physical Set is one stocked item; disassembly splits Set WAC across components and blocks invalid conversions', () {
+    // Worked example: Set cost 4,200 piasters... (scaled x100 EGP -> component prices 3000/2500/1500).
+    final alloc = allocateSetDisassemblyCosts(
+      setTotalCostPiasters: 4200,
       components: const [
-        SetComponentPriceInput(productId: 'bowl', qtyInSetThousandths: 1000, standaloneUnitPricePiasters: 200000),
-        SetComponentPriceInput(productId: 'tank', qtyInSetThousandths: 1000, standaloneUnitPricePiasters: 100000),
-        SetComponentPriceInput(productId: 'seat', qtyInSetThousandths: 1000, standaloneUnitPricePiasters: 60000),
+        SetDisassemblyComponentInput(productId: 'bowl', qtyThousandths: 1000, standaloneUnitPricePiasters: 3000),
+        SetDisassemblyComponentInput(productId: 'tank', qtyThousandths: 1000, standaloneUnitPricePiasters: 2500),
+        SetDisassemblyComponentInput(productId: 'seat', qtyThousandths: 1000, standaloneUnitPricePiasters: 1500),
       ],
     );
-    final sum = alloc.fold<int>(0, (s, a) => s + a.allocatedLineTotalPiasters);
-    expect(sum, 300000);
-    // Seat share = 300000 * 60000 / 360000 = 50000 (500 EGP, NOT standalone 600 EGP!)
-    expect(alloc.singleWhere((a) => a.productId == 'seat').allocatedUnitPricePiasters, 50000);
+    expect(alloc.map((a) => a.allocatedCostPiasters).toList(), [1800, 1500, 900]);
+    expect(alloc.fold<int>(0, (s, a) => s + a.allocatedCostPiasters), 4200);
+
+    // Disassembly is blocked when Set stock <= 0 or the Owner has not defined the recipe.
+    expect(
+      evaluateSetDisassembly(setStockQtyThousandths: 0, hasDefinedRecipe: true),
+      SetConversionBlock.blockedSetStock,
+    );
+    expect(
+      evaluateSetDisassembly(setStockQtyThousandths: 1000, hasDefinedRecipe: false),
+      SetConversionBlock.missingRecipe,
+    );
+    expect(
+      evaluateSetDisassembly(setStockQtyThousandths: 1000, hasDefinedRecipe: true),
+      SetConversionBlock.allowed,
+    );
+
+    // Assembly is blocked when any recipe component is short (no override).
+    expect(
+      evaluateSetAssembly(
+        availableQtyByProductId: const {'bowl': 1000, 'tank': 0, 'seat': 1000},
+        recipe: const [
+          SetAssemblyRecipeLine(productId: 'bowl', qtyThousandths: 1000),
+          SetAssemblyRecipeLine(productId: 'tank', qtyThousandths: 1000),
+        ],
+      ),
+      SetConversionBlock.blockedComponentShort,
+    );
   });
 
   test('Item 12: Purchase discount allocates proportionally before WAC & purchase return blocks returning > stock', () {

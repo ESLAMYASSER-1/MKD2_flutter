@@ -12,7 +12,10 @@ class AccountCodes {
   static const customerDeposits = '2201';
   static const plumberPayable = '2202';
   static const deliveryPayable = '2203';
+  /// Round 5 C14: pending delivery fees are held separately from customer deposits (2201).
+  static const deliveryFeesHeld = '2204';
   static const openingEquity = '3101';
+  static const ownerCurrentAccount = '3102';
   static const ownerWithdrawals = '3201';
   static const retainedEarnings = '3301';
   static const salesRevenue = '4101';
@@ -52,6 +55,8 @@ class JournalLineSpec {
   final int debitPiasters;
   final int creditPiasters;
   final String? partyId;
+  /// Round 5 C7: sub-ledger party type (e.g. `driver` for 2203, `plumber` for 2202).
+  final String? partyType;
 
   const JournalLineSpec({
     required this.accountCode,
@@ -59,6 +64,7 @@ class JournalLineSpec {
     this.debitPiasters = 0,
     this.creditPiasters = 0,
     this.partyId,
+    this.partyType,
   }) : assert(
           (debitPiasters > 0 && creditPiasters == 0) ||
               (creditPiasters > 0 && debitPiasters == 0),
@@ -112,6 +118,8 @@ class SalesReturnResult {
   final int updatedPlumberBalancePiasters;
   final List<int> updatedUnpaidInstallments;
   final BranchInventoryState? updatedReceivingBranchState;
+  final String refundPaymentMethod;
+  final String refundAccountCode;
 
   const SalesReturnResult({
     required this.entry,
@@ -125,7 +133,12 @@ class SalesReturnResult {
     required this.updatedPlumberBalancePiasters,
     required this.updatedUnpaidInstallments,
     this.updatedReceivingBranchState,
+    this.refundPaymentMethod = 'cash',
+    this.refundAccountCode = AccountCodes.cashPhysical,
   });
+
+  /// Round 3 #7: Only physical cash refunds (`1101`) are counted in the physical drawer.
+  bool get countsInPhysicalCashDrawer => refundAccountCode == AccountCodes.cashPhysical;
 }
 
 class PurchaseReturnResult {
@@ -159,7 +172,23 @@ class AccountingJournalEngine {
     int deliveryFeePiasters = 0,
     int plumberCommissionPiasters = 0,
     String? plumberId,
+    String? driverId,
+    String transportStatus = 'done',
+    String saleType = 'standard',
   }) {
+    if (transportStatus != 'none' &&
+        transportStatus != 'pending' &&
+        transportStatus != 'done') {
+      throw ArgumentError('Invalid transportStatus "$transportStatus".');
+    }
+    if (saleType != 'standard' && saleType != 'deposit_reservation') {
+      throw ArgumentError('Invalid saleType "$saleType".');
+    }
+    if (deliveryFeePiasters > 0 && transportStatus == 'none') {
+      throw ArgumentError(
+        'A delivery fee requires transportStatus pending or done (not none).',
+      );
+    }
     final cogs = roundHalfUpThousandths(qtyThousandths, sourceState.wacPiasters);
 
     final transferOut = JournalEntrySpec(
@@ -224,10 +253,16 @@ class AccountingJournalEngine {
       ));
     }
     if (deliveryFeePiasters > 0) {
+      // Round 3 #8 + Round 5 C14: 2203 is recognized ONLY when transport is done;
+      // while pending the fee is held in 2204 (same rule for standard and deposit sales).
       saleLines.add(JournalLineSpec(
-        accountCode: AccountCodes.deliveryPayable,
+        accountCode: transportStatus == 'done'
+            ? AccountCodes.deliveryPayable
+            : AccountCodes.deliveryFeesHeld,
         branchId: invoicingBranchId,
         creditPiasters: deliveryFeePiasters,
+        partyId: driverId,
+        partyType: 'driver',
       ));
     }
     if (plumberCommissionPiasters > 0) {
@@ -288,7 +323,22 @@ class AccountingJournalEngine {
     required int invoiceTotalPaidPiasters,
     required int invoiceRemainingDebtPiasters,
     List<int> unpaidInstallments = const [],
+    String refundPaymentMethod = 'cash',
   }) {
+    final normalizedRefundMethod =
+        refundPaymentMethod.trim().isEmpty ? 'cash' : refundPaymentMethod.trim();
+    if (normalizedRefundMethod != 'cash' &&
+        normalizedRefundMethod != 'bank_transfer' &&
+        normalizedRefundMethod != 'instapay' &&
+        normalizedRefundMethod != 'mobile_wallet' &&
+        normalizedRefundMethod != 'card') {
+      throw ArgumentError(
+        'Unsupported refund payment method "$refundPaymentMethod".',
+      );
+    }
+    final refundAccountCode = normalizedRefundMethod == 'cash'
+        ? AccountCodes.cashPhysical
+        : AccountCodes.cashElectronic;
     if (didPlumberInstall &&
         commissionForReturnedGoodsPiasters > 0 &&
         (keptCommissionReason == null || keptCommissionReason.trim().isEmpty)) {
@@ -357,8 +407,9 @@ class AccountingJournalEngine {
       ));
     }
     if (deliveryRefunded > 0) {
+      // Round 5 C14: pending transport fee is held in 2204 until sync_transport_done posts 2203.
       lines.add(JournalLineSpec(
-        accountCode: AccountCodes.deliveryPayable,
+        accountCode: AccountCodes.deliveryFeesHeld,
         branchId: receivingBranchId,
         debitPiasters: deliveryRefunded,
       ));
@@ -372,7 +423,7 @@ class AccountingJournalEngine {
     }
     if (cashRefund > 0) {
       lines.add(JournalLineSpec(
-        accountCode: AccountCodes.cashPhysical,
+        accountCode: refundAccountCode,
         branchId: receivingBranchId,
         creditPiasters: cashRefund,
       ));
@@ -426,6 +477,8 @@ class AccountingJournalEngine {
           plumberCurrentBalancePiasters - commissionReversed,
       updatedUnpaidInstallments: updatedInstallments,
       updatedReceivingBranchState: nextReceivingState,
+      refundPaymentMethod: normalizedRefundMethod,
+      refundAccountCode: refundAccountCode,
     );
   }
 
@@ -715,6 +768,7 @@ class AccountingJournalEngine {
               debitPiasters: l.creditPiasters,
               creditPiasters: l.debitPiasters,
               partyId: l.partyId,
+              partyType: l.partyType,
             ))
         .toList();
     return JournalEntrySpec(
@@ -756,22 +810,213 @@ class AccountingJournalEngine {
     );
   }
 
+  /// Round 3 #8: Marks transport as done and recognizes the held delivery fee from
+  /// `2201` to `2203` (identical for standard and deposit sales).
+  JournalEntrySpec buildTransportDoneEntry({
+    required String branchId,
+    required int deliveryFeePiasters,
+    String? serviceId,
+    String? driverId,
+  }) {
+    if (deliveryFeePiasters <= 0) {
+      throw ArgumentError('Transport completion requires a positive delivery fee.');
+    }
+    return JournalEntrySpec(
+      description: serviceId == null
+          ? 'اعتماد أجرة النقل بعد إتمام التوصيل'
+          : 'اعتماد أجرة النقل للخدمة $serviceId بعد إتمام التوصيل',
+      lines: [
+        JournalLineSpec(
+          accountCode: AccountCodes.deliveryFeesHeld,
+          branchId: branchId,
+          debitPiasters: deliveryFeePiasters,
+        ),
+        JournalLineSpec(
+          accountCode: AccountCodes.deliveryPayable,
+          branchId: branchId,
+          creditPiasters: deliveryFeePiasters,
+          partyId: driverId,
+          partyType: 'driver',
+        ),
+      ],
+    );
+  }
+
+  /// Standalone deposit (goods) delivery recognition entry, mirrored on delivery reversal.
+  JournalEntrySpec buildDepositDeliveryRecognitionEntry({
+    required String branchId,
+    required int deliveredGoodsNetPiasters,
+    required int deliveredCostPiasters,
+    required int commissionPiasters,
+    required int deliveryFeePiasters,
+    String? plumberId,
+    String? driverId,
+    bool isDeliveryPending = false,
+  }) {
+    final customerDepositCredit = deliveredGoodsNetPiasters +
+        commissionPiasters +
+        deliveryFeePiasters;
+    final lines = <JournalLineSpec>[
+      if (customerDepositCredit > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.customerDeposits,
+          branchId: branchId,
+          debitPiasters: customerDepositCredit,
+        ),
+      if (deliveredGoodsNetPiasters > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.salesRevenue,
+          branchId: branchId,
+          creditPiasters: deliveredGoodsNetPiasters,
+        ),
+      if (commissionPiasters > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.plumberPayable,
+          branchId: branchId,
+          creditPiasters: commissionPiasters,
+          partyId: plumberId,
+        ),
+      if (deliveryFeePiasters > 0)
+        JournalLineSpec(
+          accountCode: isDeliveryPending
+              ? AccountCodes.deliveryFeesHeld
+              : AccountCodes.deliveryPayable,
+          branchId: branchId,
+          creditPiasters: deliveryFeePiasters,
+          partyId: driverId,
+          partyType: 'driver',
+        ),
+      if (deliveredCostPiasters > 0) ...<JournalLineSpec>[
+        JournalLineSpec(
+          accountCode: AccountCodes.cogs,
+          branchId: branchId,
+          debitPiasters: deliveredCostPiasters,
+        ),
+        JournalLineSpec(
+          accountCode: AccountCodes.inventory,
+          branchId: branchId,
+          creditPiasters: deliveredCostPiasters,
+        ),
+      ],
+    ];
+    return JournalEntrySpec(
+      description: 'تسليم بضاعة عربون',
+      lines: lines,
+    );
+  }
+
   /// Round 3 #9 & Round 4 #4: Explicit reversal template for standalone deposit deliveries.
   /// Blocks reversing automatic deliveries of immediate `standard` sales (reverse invoice instead),
   /// and posts the exact mirror (`debit <-> credit`) of the original delivery entry.
+  /// Supports either an already-built [originalDeliveryEntry] + [saleType], or amount inputs
+  /// (builds the original deposit delivery recognition entry then mirrors it).
   JournalEntrySpec buildDeliveryReversal({
-    required String saleType,
-    required JournalEntrySpec originalDeliveryEntry,
+    String? saleType,
+    JournalEntrySpec? originalDeliveryEntry,
+    String? branchId,
+    int deliveredGoodsNetPiasters = 0,
+    int deliveredCostPiasters = 0,
+    int commissionPiasters = 0,
+    int deliveryFeePiasters = 0,
+    String? plumberId,
   }) {
-    if (saleType != 'deposit_reservation') {
+    if (saleType != null && saleType != 'deposit_reservation') {
       throw StateError(
         'Cannot reverse the automatic delivery of an immediate $saleType sale; reverse the sales_invoice instead.',
       );
     }
+    final JournalEntrySpec original;
+    if (originalDeliveryEntry != null) {
+      original = originalDeliveryEntry;
+    } else {
+      if (branchId == null) {
+        throw ArgumentError(
+          'buildDeliveryReversal requires originalDeliveryEntry or branchId.',
+        );
+      }
+      original = buildDepositDeliveryRecognitionEntry(
+        branchId: branchId,
+        deliveredGoodsNetPiasters: deliveredGoodsNetPiasters,
+        deliveredCostPiasters: deliveredCostPiasters,
+        commissionPiasters: commissionPiasters,
+        deliveryFeePiasters: deliveryFeePiasters,
+        plumberId: plumberId,
+      );
+    }
     return buildDocumentReversal(
-      original: originalDeliveryEntry,
+      original: original,
       reversalDescription: 'عكس مستند تسليم عربون وإعادة الكمية للحجز',
     );
+  }
+
+  /// Round 3 #12: Opening customer balance entry; a negative signed balance means the
+  /// store owes the customer (credit balance -> Cr 1201 / Dr 3101).
+  JournalEntrySpec buildOpeningCustomerBalanceEntry({
+    required String branchId,
+    required int signedBalancePiasters,
+  }) {
+    if (signedBalancePiasters == 0) {
+      throw ArgumentError('Opening customer balance must be non-zero.');
+    }
+    if (signedBalancePiasters > 0) {
+      return JournalEntrySpec(
+        description: 'رصيد افتتاحي مدين على عميل',
+        lines: [
+          JournalLineSpec(
+            accountCode: AccountCodes.accountsReceivable,
+            branchId: branchId,
+            debitPiasters: signedBalancePiasters,
+          ),
+          JournalLineSpec(
+            accountCode: AccountCodes.openingEquity,
+            branchId: branchId,
+            creditPiasters: signedBalancePiasters,
+          ),
+        ],
+      );
+    }
+    final creditBalance = -signedBalancePiasters;
+    return JournalEntrySpec(
+      description: 'رصيد افتتاحي دائن لعميل',
+      lines: [
+        JournalLineSpec(
+          accountCode: AccountCodes.openingEquity,
+          branchId: branchId,
+          debitPiasters: creditBalance,
+        ),
+        JournalLineSpec(
+          accountCode: AccountCodes.accountsReceivable,
+          branchId: branchId,
+          creditPiasters: creditBalance,
+        ),
+      ],
+    );
+  }
+
+  /// Round 3 #12: Plumber commission stored as integer piasters (fixed) or basis points
+  /// (percentage of net goods subtotal, rounded half-up to piasters).
+  int computePlumberCommission({
+    required String commissionType,
+    required int netGoodsSubtotalPiasters,
+    int fixedPiasters = 0,
+    int percentBasisPoints = 0,
+  }) {
+    switch (commissionType) {
+      case 'none':
+        return 0;
+      case 'fixed':
+        if (fixedPiasters < 0) {
+          throw ArgumentError('Fixed commission cannot be negative.');
+        }
+        return fixedPiasters;
+      case 'percent':
+        if (percentBasisPoints < 0 || percentBasisPoints > 10000) {
+          throw ArgumentError('Commission basis points must be between 0 and 10000.');
+        }
+        return ((netGoodsSubtotalPiasters * percentBasisPoints) + 5000) ~/ 10000;
+      default:
+        throw ArgumentError('Invalid commission type "$commissionType".');
+    }
   }
 
   /// Item 14: Conflicting offline return where cash already physically left the drawer.
@@ -812,7 +1057,11 @@ class AccountingJournalEngine {
     required int remainingDepositLiabilityOnBooksPiasters,
     required int existingArOnBooksPiasters,
     required List<int> reservedQtyUndeliveredThousandths,
+    String refundPaymentMethod = 'cash',
   }) {
+    final refundAccountCode = refundPaymentMethod == 'cash'
+        ? AccountCodes.cashPhysical
+        : AccountCodes.cashElectronic;
     if (didPlumberInstallDeliveredGoods &&
         totalOrderPlumberCommissionPiasters > 0 &&
         (keptCommissionReason == null || keptCommissionReason.trim().isEmpty)) {
@@ -856,11 +1105,30 @@ class AccountingJournalEngine {
     final remainingCustomerDebt = netDiff < 0 ? -netDiff : 0;
 
     final lines = <JournalLineSpec>[];
-    if (remainingDepositLiabilityOnBooksPiasters > 0) {
+    // Round 5 C1: when the store bears the kept commission (`6105`), post first
+    // Dr 6105 / Cr 2201 for the absorbed commission, then clear the remaining
+    // customer deposit (including that absorbed amount) with Dr 2201 / Cr cash
+    // (or AR). This keeps the entry balanced and ends 2201 = 0 (Example C:
+    // Dr 6105: 44 / Cr 2201: 44, then Dr 2201: 260 / Cr 1101: 260).
+    if (storeAbsorbedComm > 0) {
+      lines.add(JournalLineSpec(
+        accountCode: AccountCodes.absorbedPlumberCommission,
+        branchId: branchId,
+        debitPiasters: storeAbsorbedComm,
+      ));
       lines.add(JournalLineSpec(
         accountCode: AccountCodes.customerDeposits,
         branchId: branchId,
-        debitPiasters: remainingDepositLiabilityOnBooksPiasters,
+        creditPiasters: storeAbsorbedComm,
+      ));
+    }
+    final depositDebit = remainingDepositLiabilityOnBooksPiasters +
+        storeAbsorbedComm;
+    if (depositDebit > 0) {
+      lines.add(JournalLineSpec(
+        accountCode: AccountCodes.customerDeposits,
+        branchId: branchId,
+        debitPiasters: depositDebit,
       ));
     }
     if (reversedComm > 0) {
@@ -868,13 +1136,6 @@ class AccountingJournalEngine {
         accountCode: AccountCodes.plumberPayable,
         branchId: branchId,
         debitPiasters: reversedComm,
-      ));
-    }
-    if (storeAbsorbedComm > 0) {
-      lines.add(JournalLineSpec(
-        accountCode: AccountCodes.absorbedPlumberCommission,
-        branchId: branchId,
-        debitPiasters: storeAbsorbedComm,
       ));
     }
 
@@ -895,7 +1156,7 @@ class AccountingJournalEngine {
     }
     if (cashRefund > 0) {
       lines.add(JournalLineSpec(
-        accountCode: AccountCodes.cashPhysical,
+        accountCode: refundAccountCode,
         branchId: branchId,
         creditPiasters: cashRefund,
       ));
@@ -914,44 +1175,6 @@ class AccountingJournalEngine {
       deliveredCommissionReversedPiasters: reversedComm,
       releasedReservedQuantities: reservedQtyUndeliveredThousandths,
     );
-  }
-
-  /// Item 11: Splits a virtual Set price proportionally across its components (remainder-safe).
-  List<SetComponentAllocation> allocateSetPriceToComponents({
-    required int setNetTotalPiasters,
-    required List<SetComponentPriceInput> components,
-  }) {
-    final standaloneTotals = components
-        .map((c) => roundHalfUpThousandths(c.qtyInSetThousandths, c.standaloneUnitPricePiasters))
-        .toList();
-    final standaloneSum = standaloneTotals.fold<int>(0, (s, v) => s + v);
-    if (standaloneSum <= 0) {
-      throw ArgumentError('Set standalone component value sum must be positive.');
-    }
-
-    final shares = <int>[];
-    var allocated = 0;
-    var largestIdx = 0;
-    for (var i = 0; i < components.length; i++) {
-      if (standaloneTotals[i] > standaloneTotals[largestIdx]) {
-        largestIdx = i;
-      }
-      final share = (setNetTotalPiasters * standaloneTotals[i]) ~/ standaloneSum;
-      shares.add(share);
-      allocated += share;
-    }
-    shares[largestIdx] += setNetTotalPiasters - allocated;
-
-    return [
-      for (var i = 0; i < components.length; i++)
-        SetComponentAllocation(
-          productId: components[i].productId,
-          allocatedLineTotalPiasters: shares[i],
-          allocatedUnitPricePiasters:
-              ((shares[i] * 1000) + (components[i].qtyInSetThousandths ~/ 2)) ~/
-                  components[i].qtyInSetThousandths,
-        ),
-    ];
   }
 
   /// Item 12: Allocates purchase invoice discount proportionally across lines before WAC/returns.
@@ -1008,30 +1231,6 @@ class DepositCancelAfterPartialDeliveryResult {
     required this.deliveredCommissionKeptPiasters,
     required this.deliveredCommissionReversedPiasters,
     required this.releasedReservedQuantities,
-  });
-}
-
-class SetComponentPriceInput {
-  final String productId;
-  final int qtyInSetThousandths;
-  final int standaloneUnitPricePiasters;
-
-  const SetComponentPriceInput({
-    required this.productId,
-    required this.qtyInSetThousandths,
-    required this.standaloneUnitPricePiasters,
-  });
-}
-
-class SetComponentAllocation {
-  final String productId;
-  final int allocatedLineTotalPiasters;
-  final int allocatedUnitPricePiasters;
-
-  const SetComponentAllocation({
-    required this.productId,
-    required this.allocatedLineTotalPiasters,
-    required this.allocatedUnitPricePiasters,
   });
 }
 

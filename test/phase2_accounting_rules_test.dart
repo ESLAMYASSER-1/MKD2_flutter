@@ -140,7 +140,7 @@ void main() {
     expect(result.cashRefundPiasters, 35000);
   });
 
-  test('3. Delivery fee on return: refunded and 2203 reversed only when delivery is still pending', () {
+  test('3. Delivery fee on return: refunded and pending hold (2204) reversed only when delivery is still pending', () {
     final pendingResult = engine.buildSalesReturn(
       receivingBranchId: 'B1',
       goodsReturnPiasters: 50000,
@@ -159,7 +159,7 @@ void main() {
     expect(pendingResult.cashRefundPiasters, 55000);
     expect(
       pendingResult.entry.lines
-          .singleWhere((l) => l.accountCode == AccountCodes.deliveryPayable)
+          .singleWhere((l) => l.accountCode == AccountCodes.deliveryFeesHeld)
           .debitPiasters,
       5000,
     );

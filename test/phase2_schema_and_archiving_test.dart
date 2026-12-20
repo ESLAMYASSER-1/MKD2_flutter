@@ -20,7 +20,7 @@ void main() {
         );
       ''');
 
-      // Same product ('seat-1') sold once standalone (line-1) and once as part of a virtual Set (line-2).
+      // Same product ('seat-1') sold once standalone (line-1) and once as a separate line (line-2).
       db.execute('''
         INSERT INTO stock_movements VALUES
           ('m1', 'tx-100', 'line-1', 'seat-1', 'sale', -1000),
@@ -496,8 +496,33 @@ void main() {
       'inv-2022-closed',
       'inv-2023-closed',
     });
-    // Entire chain markers: 2 invoices + 1 delivery + 1 payment + 1 return + 2 movements + 2 journals = 9 markers.
-    expect(result.markers.length, 9);
+    // Round 3 #11: ONE deletion marker per archived chain root (2 chains), each carrying
+    // cascade rules instead of per-row markers (previously 9 rows -> now 2 root markers).
+    expect(result.markers.length, 2);
+    expect(
+      result.markers.map((m) => m.rootRecordId).toSet(),
+      {'inv-2022-closed', 'inv-2023-closed'},
+    );
+    expect(result.markers.every((m) => m.rootTable == 'sales_invoices'), isTrue);
+    final marker2022 =
+        result.markers.singleWhere((m) => m.rootRecordId == 'inv-2022-closed');
+    expect(marker2022.cascadedClientTxUuids, containsAll([
+      'tx-inv-2022-1',
+      'tx-del-22-1',
+      'tx-pay-22-1',
+      'tx-ret-22-1',
+    ]));
+    expect(
+      (marker2022.cascadeRules['tables'] as Map)['stock_movements'],
+      ['sm-22-1'],
+    );
+    expect(
+      (marker2022.cascadeRules['tables'] as Map)['journal_entries'],
+      ['je-22-1'],
+    );
+    expect(result.log.rowsDeletedCount, 9); // actual deleted rows still counted
+    // Cascaded child tx UUIDs are blocked from stale re-upload as well.
+    expect(engine.acceptClientUpload(dataset, 'tx-del-22-1'), isFalse);
     // Blocker 1: Carried-forward stock movements & balanced journals preserve SUM(movements) & ledger totals!
     expect(result.carriedForwardMovements.length, 2);
     expect(result.carriedForwardJournals.length, 2);

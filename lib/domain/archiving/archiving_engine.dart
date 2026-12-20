@@ -10,20 +10,42 @@ import 'package:crypto/crypto.dart';
 
 import '../accounting/accounting_journal_spec.dart';
 
+/// Round 3 #11: One marker per archived chain root with cascade rules, instead of
+/// one marker per deleted row. Clients purge the whole local chain by root and block
+/// re-upload of every cascaded `client_tx_uuid` listed in [cascadeRules].
 class ArchiveDeletionMarker {
   final String archiveLogId;
-  final String tableName;
-  final String recordId;
-  final String? clientTxUuid;
+  final String rootTable;
+  final String rootRecordId;
+  final String? rootClientTxUuid;
+  final Map<String, dynamic> cascadeRules;
   final DateTime deletedAt;
 
   const ArchiveDeletionMarker({
     required this.archiveLogId,
-    required this.tableName,
-    required this.recordId,
-    this.clientTxUuid,
+    required this.rootTable,
+    required this.rootRecordId,
+    this.rootClientTxUuid,
+    this.cascadeRules = const {},
     required this.deletedAt,
   });
+
+  // Compatibility aliases for older single-row terminology.
+  String get tableName => rootTable;
+  String get recordId => rootRecordId;
+  String? get clientTxUuid => rootClientTxUuid;
+
+  List<String> get cascadedClientTxUuids {
+    final raw = cascadeRules['client_tx_uuids'];
+    if (raw is List) return raw.whereType<String>().toList();
+    return const [];
+  }
+
+  List<String> get cascadedTables {
+    final raw = cascadeRules['tables'];
+    if (raw is Map) return raw.keys.whereType<String>().toList();
+    return const [];
+  }
 }
 
 class ArchiveLogRecord {
@@ -324,11 +346,12 @@ class ClientLocalMirror {
 
   void applyDeletionMarkers(List<ArchiveDeletionMarker> markers) {
     for (final marker in markers) {
-      if (marker.clientTxUuid != null) {
-        knownArchivedTxUuids.add(marker.clientTxUuid!);
+      if (marker.rootClientTxUuid != null) {
+        knownArchivedTxUuids.add(marker.rootClientTxUuid!);
       }
-      if (marker.tableName == 'sales_invoices') {
-        localChainsByInvoiceId.remove(marker.recordId);
+      knownArchivedTxUuids.addAll(marker.cascadedClientTxUuids);
+      if (marker.rootTable == 'sales_invoices') {
+        localChainsByInvoiceId.remove(marker.rootRecordId);
       }
     }
     // Never re-upload outbox items whose chain was already archived.
@@ -441,6 +464,27 @@ class ArchivingEngine {
         .where((j) => archivedInvoiceIds.contains(j.invoiceId))
         .toList();
 
+    // Round 3 #10: Capture the full original year's P&L per branch BEFORE deleting
+    // archived chains, including any retained open chains from the same fiscal year.
+    // Archived-year reports read this snapshot instead of recomputing from live rows.
+    final archivedPnlByBranch =
+        _computePnlByBranchForFiscalYear(dataset: dataset, fiscalYear: fiscalYear);
+    final pnlSnapshotEntries = <String, int>{};
+    for (final entry in archivedPnlByBranch.entries) {
+      final branch = entry.key;
+      final pnl = entry.value;
+      pnlSnapshotEntries['archived_pnl_by_branch:$branch:net_revenue_piasters'] =
+          pnl.netRevenuePiasters;
+      pnlSnapshotEntries[
+          'archived_pnl_by_branch:$branch:cogs_and_variance_piasters'] =
+          pnl.cogsAndVariancePiasters;
+      pnlSnapshotEntries[
+          'archived_pnl_by_branch:$branch:operating_expenses_piasters'] =
+          pnl.operatingExpensesPiasters;
+      pnlSnapshotEntries['archived_pnl_by_branch:$branch:net_profit_piasters'] =
+          pnl.netProfitPiasters;
+    }
+
     final stockDeltaSums = <(String branchId, String productId), int>{};
     for (final m in movementsToDelete) {
       final k = (m.branchId, m.productId);
@@ -502,63 +546,56 @@ class ArchivingEngine {
       }
     }
 
-    // Emit deletion markers for entire chains (invoice, deliveries, payments, returns, movements, journals).
+    // Round 3 #11: Emit ONE deletion marker per archived chain root (sales_invoices)
+    // with cascade_rules enumerating child rows & every cascaded client_tx_uuid.
     final markers = <ArchiveDeletionMarker>[];
-    for (final m in movementsToDelete) {
-      markers.add(ArchiveDeletionMarker(
-        archiveLogId: archiveLogId,
-        tableName: 'stock_movements',
-        recordId: m.id,
-        deletedAt: executedAt,
-      ));
-    }
-    for (final j in journalsToDelete) {
-      markers.add(ArchiveDeletionMarker(
-        archiveLogId: archiveLogId,
-        tableName: 'journal_entries',
-        recordId: j.id,
-        deletedAt: executedAt,
-      ));
-    }
+    var rowsDeletedCount = 0;
     for (final c in eligible) {
+      final chainMovements = movementsToDelete
+          .where((m) => m.invoiceId == c.invoiceId)
+          .map((m) => m.id)
+          .toList();
+      final chainJournals = journalsToDelete
+          .where((j) => j.invoiceId == c.invoiceId)
+          .map((j) => j.id)
+          .toList();
+      final cascadedTxUuids = <String>{
+        c.clientTxUuid,
+        ...c.deliveries.map((d) => d.clientTxUuid),
+        ...c.payments.map((p) => p.clientTxUuid),
+        ...c.returns.map((r) => r.clientTxUuid),
+      }.toList();
+
+      final cascadeRules = <String, dynamic>{
+        'tables': <String, List<String>>{
+          'sales_invoices': [c.invoiceId],
+          'sales_invoice_items': c.lines.map((l) => l.id).toList(),
+          'deliveries': c.deliveries.map((d) => d.id).toList(),
+          'sales_payments': c.payments.map((p) => p.id).toList(),
+          'sales_returns': c.returns.map((r) => r.id).toList(),
+          'stock_movements': chainMovements,
+          'journal_entries': chainJournals,
+        },
+        'client_tx_uuids': cascadedTxUuids,
+        'movement_ids': chainMovements,
+        'journal_entry_ids': chainJournals,
+      };
+
       markers.add(ArchiveDeletionMarker(
         archiveLogId: archiveLogId,
-        tableName: 'sales_invoices',
-        recordId: c.invoiceId,
-        clientTxUuid: c.clientTxUuid,
+        rootTable: 'sales_invoices',
+        rootRecordId: c.invoiceId,
+        rootClientTxUuid: c.clientTxUuid,
+        cascadeRules: cascadeRules,
         deletedAt: executedAt,
       ));
-      dataset.archivedTxUuids.add(c.clientTxUuid);
-      for (final d in c.deliveries) {
-        markers.add(ArchiveDeletionMarker(
-          archiveLogId: archiveLogId,
-          tableName: 'deliveries',
-          recordId: d.id,
-          clientTxUuid: d.clientTxUuid,
-          deletedAt: executedAt,
-        ));
-        dataset.archivedTxUuids.add(d.clientTxUuid);
-      }
-      for (final p in c.payments) {
-        markers.add(ArchiveDeletionMarker(
-          archiveLogId: archiveLogId,
-          tableName: 'sales_payments',
-          recordId: p.id,
-          clientTxUuid: p.clientTxUuid,
-          deletedAt: executedAt,
-        ));
-        dataset.archivedTxUuids.add(p.clientTxUuid);
-      }
-      for (final r in c.returns) {
-        markers.add(ArchiveDeletionMarker(
-          archiveLogId: archiveLogId,
-          tableName: 'sales_returns',
-          recordId: r.id,
-          clientTxUuid: r.clientTxUuid,
-          deletedAt: executedAt,
-        ));
-        dataset.archivedTxUuids.add(r.clientTxUuid);
-      }
+      dataset.archivedTxUuids.addAll(cascadedTxUuids);
+      rowsDeletedCount += 1 +
+          c.deliveries.length +
+          c.payments.length +
+          c.returns.length +
+          chainMovements.length +
+          chainJournals.length;
     }
 
     // Delete archived chains, movements & journals; keep carried-forward entries in live dataset.
@@ -606,12 +643,15 @@ class ArchivingEngine {
       fiscalYear: fiscalYear,
       cutoffDate: cutoffDate,
       chainsArchivedCount: eligible.length,
-      rowsDeletedCount: markers.length,
+      rowsDeletedCount: rowsDeletedCount,
       archiveLocation1: location1,
       archiveLocation2: location2,
       archiveSha256: shaHex,
       verifiedReadable: verifiedReadable,
-      carriedForwardSnapshot: balancesBefore.toFlatMap(),
+      carriedForwardSnapshot: {
+        ...balancesBefore.toFlatMap(),
+        ...pnlSnapshotEntries,
+      },
       approvedByOwnerId: ownerId,
       executedAt: executedAt,
     );
@@ -633,6 +673,73 @@ class ArchivingEngine {
   /// Server upload guard: prevents stale re-upload if client_tx_uuid is in deletion markers.
   bool acceptClientUpload(ServerArchiveDataset dataset, String clientTxUuid) {
     return !dataset.archivedTxUuids.contains(clientTxUuid);
+  }
+
+  Map<String, PeriodProfitLossSummary> _computePnlByBranchForFiscalYear({
+    required ServerArchiveDataset dataset,
+    required int fiscalYear,
+  }) {
+    final totals = <String, List<int>>{}; // branch -> [rev, cogs, exp]
+    for (final je in dataset.journalEntries) {
+      if (je.excludeFromPeriodReports) continue;
+      final d = je.businessDate;
+      if (d == null || d.year != fiscalYear) continue;
+      final branchTotals = totals.putIfAbsent(je.branchId, () => [0, 0, 0]);
+      for (final line in je.lines) {
+        if (line.accountCode.startsWith('4')) {
+          branchTotals[0] += line.creditPiasters - line.debitPiasters;
+        } else if (line.accountCode.startsWith('5')) {
+          branchTotals[1] += line.debitPiasters - line.creditPiasters;
+        } else if (line.accountCode.startsWith('6')) {
+          branchTotals[2] += line.debitPiasters - line.creditPiasters;
+        }
+      }
+    }
+    return {
+      for (final e in totals.entries)
+        e.key: PeriodProfitLossSummary(
+          netRevenuePiasters: e.value[0],
+          cogsAndVariancePiasters: e.value[1],
+          operatingExpensesPiasters: e.value[2],
+          netProfitPiasters: e.value[0] - e.value[1] - e.value[2],
+        ),
+    };
+  }
+
+  /// Round 3 #10: P&L report for an archived year reads `archive_logs.carried_forward_snapshot`
+  /// (captured from the full year before deletion, including retained open chains). If no
+  /// archive snapshot exists for that fiscal year, computes from live journal entries.
+  PeriodProfitLossSummary computeArchivedYearProfitLoss({
+    required ServerArchiveDataset dataset,
+    required int fiscalYear,
+    required String branchId,
+  }) {
+    for (final log in dataset.archiveLogs) {
+      if (log.fiscalYear != fiscalYear) continue;
+      final prefix = 'archived_pnl_by_branch:$branchId:';
+      final snapshot = log.carriedForwardSnapshot;
+      if (snapshot.containsKey('${prefix}net_revenue_piasters')) {
+        return PeriodProfitLossSummary(
+          netRevenuePiasters: snapshot['${prefix}net_revenue_piasters'] ?? 0,
+          cogsAndVariancePiasters:
+              snapshot['${prefix}cogs_and_variance_piasters'] ?? 0,
+          operatingExpensesPiasters:
+              snapshot['${prefix}operating_expenses_piasters'] ?? 0,
+          netProfitPiasters: snapshot['${prefix}net_profit_piasters'] ?? 0,
+        );
+      }
+    }
+    final live = _computePnlByBranchForFiscalYear(
+      dataset: dataset,
+      fiscalYear: fiscalYear,
+    );
+    return live[branchId] ??
+        const PeriodProfitLossSummary(
+          netRevenuePiasters: 0,
+          cogsAndVariancePiasters: 0,
+          operatingExpensesPiasters: 0,
+          netProfitPiasters: 0,
+        );
   }
 
   /// Round 3 #2: Computes period P&L over [fromDate, toDate] excluding carry-forward entries.
