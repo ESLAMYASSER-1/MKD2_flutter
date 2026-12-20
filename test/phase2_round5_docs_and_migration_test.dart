@@ -35,10 +35,16 @@ void main() {
     expect(sync, contains('owner_reimbursement'));
   });
 
-  test('C3: DPAPI blob removed from local_security_state; stored in protected file outside encrypted DB', () {
+  test('C3/D8: DPAPI blob removed from Drift local_security_state; stored in protected file outside encrypted DB', () {
     expect(schemas, contains('local_db_key_dpapi_blob'));
     expect(schemas, contains('protected file outside the encrypted database'));
-    expect(migration, contains('alter table public.local_security_state drop column local_db_key_dpapi_blob'));
+    // Round 6 D8: no SQL statement touches the local Drift table.
+    expect(migration, isNot(contains('alter table public.local_security_state')));
+    expect(migration, isNot(contains('drop column local_db_key_dpapi_blob')));
+    final driftSchema = File('lib/data/local/phase1_db.dart').readAsStringSync();
+    expect(driftSchema, contains('class LocalSecurityStates extends Table'));
+    expect(driftSchema, contains('lastKnownUtcAt'));
+    expect(driftSchema, isNot(contains('local_db_key_dpapi_blob')));
   });
 
   test('C4: child tables audited for parent scope; employee B1 reads B2 invoice services', () {
@@ -75,7 +81,7 @@ void main() {
     expect(schemas, contains("transport_status text not null default 'none'"));
     expect(schemas, contains('transport_done_at timestamptz'));
     expect(accounting, contains('sync_transport_done(service_id)'));
-    expect(accounting, contains('can_mark_transport_done'));
+    expect(accounting, contains('any employee, confirmed C8'));
   });
 
   test('C9: effective discount percent basis points', () {
@@ -105,7 +111,7 @@ void main() {
 
   test('C14: 2204 Delivery Fees Held replaces pending holds in 2201', () {
     expect(accounting, contains('Delivery Fees Held `[PROPOSED FOR ACCOUNTANT]`'));
-    expect(accounting, contains('never `2201`'));
+    expect(accounting, contains('no `Dr 2204` on cancellation'));
   });
 
   test('C15: private helper schema, updated_at bump triggers, CHECKs, deferred allocation triggers', () {

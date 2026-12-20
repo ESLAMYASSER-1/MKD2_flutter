@@ -72,7 +72,7 @@ begin
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'sales_invoice_services'
       and column_name in ('invoice_id', 'service_type', 'plumber_id', 'driver_id', 'transport_status', 'transport_done_at', 'amount_piasters', 'commission_type', 'commission_fixed_piasters', 'commission_percent_basis_points', 'sync_seq')
-    having count(*) = 9
+    having count(*) = 11
   ) then
     raise exception 'sales_invoice_services is missing required service/commission columns';
   end if;
@@ -430,13 +430,13 @@ begin
   ) then raise exception 'sales_invoices missing transport_status (C8)'; end if;
 
   -- C12: opening_balances direction / amount / sync_seq.
-  select string_agg(column_name, ', ')
-    into v_col
+  select count(*)
+    into v_count
   from information_schema.columns
   where table_schema = 'public' and table_name = 'opening_balances'
     and column_name in ('direction', 'amount_piasters', 'sync_seq');
-  if v_col is null or v_col <> 'direction, amount_piasters, sync_seq' then
-    raise exception 'opening_balances missing direction/amount_piasters/sync_seq (C12): %', v_col;
+  if v_count <> 3 then
+    raise exception 'opening_balances missing direction/amount_piasters/sync_seq (C12): % of 3', v_count;
   end if;
 
   -- C15: delivery_items.unit_price_piasters has no default.
@@ -465,26 +465,35 @@ begin
       and conname = 'owner_reimbursements_cash_requires_shift_check'
   ) then raise exception 'owner_reimbursements cash requires shift check missing (C15)'; end if;
 
-  -- C15: set_conversions.shift_id FK to cashbox_shifts.
+  -- C15/D8: set_conversions.shift_id FK to cashbox_shifts is declared inside CREATE TABLE.
   select count(*)
     into v_count
   from pg_constraint
   where conrelid = 'public.set_conversions'::regclass
     and contype = 'f'
     and confrelid = 'public.cashbox_shifts'::regclass
-    and conkey = '{5}';
+    and conname = 'set_conversions_shift_id_fkey';
   if v_count < 1 then raise exception 'set_conversions.shift_id FK to cashbox_shifts missing (C15)'; end if;
 
-  -- C15: one helper schema (private), no public.current_user_* functions.
+  -- C15/D3: one helper schema (private) with SECURITY DEFINER + fixed search_path.
   if to_regnamespace('private') is null then raise exception 'private schema missing (C15)'; end if;
-  if exists (
-    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('current_user_role','current_user_branch')
-  ) then raise exception 'public.current_user_* helper functions still exist (C15)'; end if;
   if not exists (
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.proname in ('current_user_role','current_user_branch','user_has_flag')
   ) then raise exception 'private helper functions missing (C15)'; end if;
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname in ('current_user_role','current_user_branch','user_has_flag')
+      and (not p.prosecdef or p.proconfig is null)
+  ) then raise exception 'private helper functions are not SECURITY DEFINER with fixed search_path (D3)'; end if;
+  -- Round-4 policies must use private.* helpers only.
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename in ('sales_invoice_services','sales_invoice_adjustments','sales_invoice_line_set_components','drivers','opening_balances','cashbox_movements')
+      and coalesce(qual, '') like '%public.current_user_%'
+  ) then raise exception 'Round-4 policy still uses public.current_user_* (C15/D4)'; end if;
 
   -- C15: updated_at bump triggers for tables with updated_at.
   if not exists (
@@ -539,14 +548,118 @@ begin
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public' and tablename = 'cashbox_movements'
-      and coalesce(policy_qual, policy_with_check, policy_using) like '%owner_reimbursement%'
+      and coalesce(qual, with_check) like '%owner_reimbursement%'
   ) then raise exception 'cashbox_movements RLS does not exclude owner_reimbursement (C2)'; end if;
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public' and tablename = 'opening_balances'
-      and using like '%current_user_role() = ''owner''%'
+      and qual like '%current_user_role() = ''owner''%'
   ) then raise exception 'opening_balances not owner-only (C12)'; end if;
 
   raise notice 'Phase 2 Round 5 schema/RLS/sync_seq/checks passed.';
+end
+$$;
+
+-- Round 6 (D1-D8) SQL review assertions.
+do $$
+declare
+  v_count int;
+  v_policy_count int;
+  v_bad text;
+begin
+  -- D1: no CHECK constraint may be DEFERRABLE.
+  select count(*) into v_count
+  from pg_constraint
+  where connamespace = 'public'::regnamespace
+    and contype = 'c'
+    and condeferrable;
+  if v_count > 0 then
+    raise exception 'D1: % CHECK constraint(s) are DEFERRABLE', v_count;
+  end if;
+
+  -- D2: drivers exists and sales_invoice_services references it.
+  if to_regclass('public.drivers') is null then
+    raise exception 'D2: drivers table missing';
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.sales_invoice_services'::regclass
+      and contype = 'f' and confrelid = 'public.drivers'::regclass
+  ) then
+    raise exception 'D2: sales_invoice_services has no FK to drivers';
+  end if;
+
+  -- D4: drivers SELECT policy; invoice child policies follow the invoice branch.
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'drivers' and cmd = 'SELECT'
+  ) then
+    raise exception 'D4: drivers has no SELECT policy';
+  end if;
+  select count(*) into v_count
+  from pg_policies
+  where schemaname = 'public'
+    and tablename in ('sales_invoice_services','sales_invoice_adjustments','sales_invoice_line_set_components')
+    and cmd = 'SELECT'
+    and qual like '%sales_invoices%';
+  if v_count < 3 then
+    raise exception 'D4: child policies do not all follow the parent invoice scope (%)', v_count;
+  end if;
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename in ('sales_invoice_services','sales_invoice_adjustments','sales_invoice_line_set_components')
+      and coalesce(qual, '') like '%source_branch_id%'
+  ) then
+    raise exception 'D4: child policy uses source_branch_id';
+  end if;
+
+  -- D5: cost column is not on the employee-readable table; owner-only companion exists.
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoice_line_set_components'
+      and column_name = 'allocated_sale_cost_piasters'
+  ) then
+    raise exception 'D5: cost column still on sales_invoice_line_set_components';
+  end if;
+  if to_regclass('public.sales_invoice_line_set_component_costs') is null then
+    raise exception 'D5: sales_invoice_line_set_component_costs missing';
+  end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'sales_invoice_line_set_component_costs'
+      and cmd = 'SELECT' and qual like '%current_user_role() = ''owner''%'
+  ) then
+    raise exception 'D5: component costs table is not owner-only';
+  end if;
+
+  -- D8: exactly one SELECT policy on cashbox_movements (permissive policies are ORed).
+  select count(*) into v_policy_count
+  from pg_policies
+  where schemaname = 'public' and tablename = 'cashbox_movements' and cmd = 'SELECT';
+  if v_policy_count <> 1 then
+    raise exception 'D8: cashbox_movements has % SELECT policies (expected 1)', v_policy_count;
+  end if;
+
+  -- D8: allocation triggers are deferrable CONSTRAINT TRIGGERs on both allocations and parents.
+  select string_agg(t.tgname, ', ') into v_bad
+  from pg_trigger t
+  where t.tgname in (
+      'trg_payment_allocations_total', 'trg_sales_payments_alloc_total',
+      'trg_supplier_payment_allocations_total', 'trg_supplier_payments_alloc_total'
+    )
+    and (t.tgisinternal or not t.tgdeferrable or not t.tginitdeferred or t.tgconstraint = 0);
+  if v_bad is not null then
+    raise exception 'D8: allocation trigger(s) not deferrable constraint triggers: %', v_bad;
+  end if;
+  if (select count(*) from pg_trigger
+      where tgname in (
+        'trg_payment_allocations_total', 'trg_sales_payments_alloc_total',
+        'trg_supplier_payment_allocations_total', 'trg_supplier_payments_alloc_total'
+      )) <> 4 then
+    raise exception 'D8: expected 4 allocation constraint triggers';
+  end if;
+
+  raise notice 'Phase 2 Round 6 (D1-D8) SQL checks passed.';
 end
 $$;

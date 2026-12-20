@@ -60,12 +60,70 @@ class LocalStockMovements extends Table {
 class SyncOutbox extends Table {
   TextColumn get id => text()();
   TextColumn get clientTxUuid => text().unique()();
+  TextColumn get dependsOnTxUuid => text().nullable()();
   TextColumn get eventType => text()();
   TextColumn get payloadJson => text()();
   TextColumn get status => text().withDefault(const Constant('pending'))();
+  IntColumn get committedServerSyncSeq => integer().nullable()();
+  BoolColumn get syncedAppliedInPull =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get goodsPhysicallyMoved =>
+      boolean().withDefault(const Constant(false))();
   IntColumn get retryCount => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// One pull cursor per incrementally pulled server table (Part 2 §1.5/§1.8).
+class SyncCursors extends Table {
+  TextColumn get tableName => text()();
+  IntColumn get lastSyncSeq => integer().withDefault(const Constant(0))();
+  DateTimeColumn get lastSyncedAt => dateTime().nullable()();
+  DateTimeColumn get lastDailyCountAuditAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {tableName};
+}
+
+/// Effective local stock rule (Part 1 §1.1): server quantities are never
+/// overwritten blindly; unconfirmed local deltas are added on top.
+class LocalStockDeltas extends Table {
+  TextColumn get txUuid => text()();
+  TextColumn get branchId => text()();
+  TextColumn get productId => text()();
+  IntColumn get qtyDeltaThousandths =>
+      integer().withDefault(const Constant(0))();
+  IntColumn get reservedDeltaThousandths =>
+      integer().withDefault(const Constant(0))();
+  BoolColumn get confirmed => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {txUuid, branchId, productId};
+}
+
+/// Local-only clock/session state kept inside the encrypted database.
+///
+/// Round 6 D8: the DPAPI-protected database key blob is deliberately NOT a
+/// column here. It lives in a protected file outside the encrypted database
+/// (`LocalDbKeyPolicy.blobFileName`, CurrentUser scope), so deleting that file
+/// blocks opening the DB and recovery is reinstall + Owner backup restore.
+class LocalSecurityStates extends Table {
+  TextColumn get id => text().withDefault(const Constant('singleton'))();
+  DateTimeColumn get lastKnownUtcAt => dateTime().nullable()();
+  DateTimeColumn get monotonicCheckpointUtcAt => dateTime().nullable()();
+  BoolColumn get isTimeUnverifiedMode =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get unverifiedAppUsageMs => integer().withDefault(const Constant(0))();
+  DateTimeColumn get lastOnlineVerifiedAt => dateTime().nullable()();
+  TextColumn get workstationCode => text().nullable()();
+  IntColumn get localSchemaVersion => integer().withDefault(const Constant(2))();
+  DateTimeColumn get lastBackupAt => dateTime().nullable()();
+
+  @override
+  String get tableName => 'local_security_state';
 
   @override
   Set<Column> get primaryKey => {id};
@@ -94,13 +152,38 @@ class OfflineSaleItemInput {
     LocalSalesInvoiceItems,
     LocalStockMovements,
     SyncOutbox,
+    LocalSecurityStates,
+    SyncCursors,
+    LocalStockDeltas,
   ],
 )
 class Phase1Database extends _$Phase1Database {
   Phase1Database(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 3;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          // v2: local_security_state (clock/session only; DPAPI blob stays in a
+          // protected file outside the encrypted DB).
+          if (from < 2) {
+            await m.createTable(localSecurityStates);
+          }
+          // v3: sync engine foundation (outbox dependency/commit tracking,
+          // per-table pull cursors, effective local stock deltas).
+          if (from < 3) {
+            await m.addColumn(syncOutbox, syncOutbox.dependsOnTxUuid);
+            await m.addColumn(syncOutbox, syncOutbox.committedServerSyncSeq);
+            await m.addColumn(syncOutbox, syncOutbox.syncedAppliedInPull);
+            await m.addColumn(syncOutbox, syncOutbox.goodsPhysicallyMoved);
+            await m.createTable(syncCursors);
+            await m.createTable(localStockDeltas);
+          }
+        },
+      );
 
   /// Creates an encrypted file-backed Drift database using SQLite3MultipleCiphers.
   factory Phase1Database.encryptedFile(

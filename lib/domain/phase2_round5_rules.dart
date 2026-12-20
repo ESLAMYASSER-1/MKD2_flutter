@@ -264,67 +264,12 @@ int deriveInvoiceRemainingWithAdjustments({
   return raw < 0 ? 0 : raw;
 }
 
-/// C5: journal for a signed adjustment tied to its `delivery_id`.
-/// - goods_reprice > 0: Dr 1201 AR / Cr 4101 Revenue; < 0: Dr 4102 / Cr 1201.
-/// - commission_reprice > 0: Dr 1201 / Cr 2202 Plumber; < 0: Dr 2202 / Cr 1201.
-/// - other: Dr 1201 / Cr 4102 for positive; reverse for negative.
-JournalEntrySpec buildInvoiceAdjustmentEntry({
-  required String branchId,
-  required SalesInvoiceAdjustment adjustment,
-}) {
-  final amount = adjustment.amountPiasters;
-  if (amount == 0) {
-    throw ArgumentError('Adjustment amount cannot be zero.');
-  }
-  final abs = amount.abs();
-  String creditAccount;
-  String debitAccount;
-  switch (adjustment.adjustmentType) {
-    case InvoiceAdjustmentType.goodsReprice:
-      if (amount > 0) {
-        debitAccount = AccountCodes.accountsReceivable;
-        creditAccount = AccountCodes.salesRevenue;
-      } else {
-        debitAccount = AccountCodes.salesReturns;
-        creditAccount = AccountCodes.accountsReceivable;
-      }
-      break;
-    case InvoiceAdjustmentType.commissionReprice:
-      if (amount > 0) {
-        debitAccount = AccountCodes.accountsReceivable;
-        creditAccount = AccountCodes.plumberPayable;
-      } else {
-        debitAccount = AccountCodes.plumberPayable;
-        creditAccount = AccountCodes.accountsReceivable;
-      }
-      break;
-    case InvoiceAdjustmentType.other:
-      if (amount > 0) {
-        debitAccount = AccountCodes.accountsReceivable;
-        creditAccount = AccountCodes.salesReturns;
-      } else {
-        debitAccount = AccountCodes.salesReturns;
-        creditAccount = AccountCodes.accountsReceivable;
-      }
-      break;
-  }
-  return JournalEntrySpec(
-    description:
-        'تسوية فاتورة ${adjustment.id} مرتبطة بالتسليم ${adjustment.deliveryId}',
-    lines: [
-      JournalLineSpec(
-        accountCode: debitAccount,
-        branchId: branchId,
-        debitPiasters: abs,
-      ),
-      JournalLineSpec(
-        accountCode: creditAccount,
-        branchId: branchId,
-        creditPiasters: abs,
-      ),
-    ],
-  );
-}
+/// C5/D7: `sales_invoice_adjustments` rows are memo records and carry NO journal
+/// lines. They only change the contractual total used by `remaining` above.
+/// Revenue on deposits is recognized by delivery entries at delivery-time prices;
+/// AR arises only when the delivered value exceeds the 2201 balance, inside the
+/// delivery entry. Do not post `Dr 1201 / Cr 4101` for a goods reprice (it would
+/// double count).
 
 // ---------------------------------------------------------------------------
 // C6: delivery-lot return allocation (default most recent first; employee may choose)
@@ -567,14 +512,16 @@ class SyncTransportDoneResult {
   });
 }
 
-/// C8: `sync_transport_done` takes `service_id`; recognizes 2203 only for that
-/// delivery row (Dr 2204 / Cr 2203) and is idempotent for an already-done row.
+/// C8/D6: `sync_transport_done` takes `service_id`; recognizes 2203 only for that
+/// delivery row (`Dr 2204 / Cr 2203` on a standard sale, `Dr 2201 / Cr 2203` on a
+/// deposit) and is idempotent for an already-done row.
 SyncTransportDoneResult syncTransportDoneForService({
   required List<ServiceTransportRow> rows,
   required String branchId,
   required String serviceId,
   required String role,
   bool canMarkTransportDoneFlag = true,
+  String saleType = 'standard',
   DateTime? nowUtc,
 }) {
   if (!canMarkTransportDone(
@@ -600,6 +547,7 @@ SyncTransportDoneResult syncTransportDoneForService({
         deliveryFeePiasters: row.amountPiasters,
         serviceId: row.id,
         driverId: row.driverId,
+        saleType: saleType,
       ),
       serviceId: serviceId,
       derivedInvoiceStatus: deriveInvoiceTransportStatus(updated),
@@ -616,6 +564,7 @@ SyncTransportDoneResult syncTransportDoneForService({
       deliveryFeePiasters: row.amountPiasters,
       serviceId: row.id,
       driverId: row.driverId,
+      saleType: saleType,
     ),
     serviceId: serviceId,
     derivedInvoiceStatus: deriveInvoiceTransportStatus(updated),
@@ -636,12 +585,14 @@ class ReturnDeliveryServiceOutcome {
   });
 }
 
-/// C8: On return, each delivery row is checked individually: pending rows
-/// reverse their held 2204 fee (refunded), done rows are not refunded.
+/// C8/D6: On return, each delivery row is checked individually: pending rows
+/// reverse their held fee (refunded), done rows are not refunded. The held fee
+/// is in 2204 for an immediate standard sale, or in 2201 for a deposit invoice.
 ReturnDeliveryServiceOutcome planReturnOfDeliveryServices({
   required List<ServiceTransportRow> rows,
   required String branchId,
   String refundPaymentMethod = 'cash',
+  String saleType = 'standard',
 }) {
   final deliveryRows =
       rows.where((r) => r.serviceType == 'delivery').toList();
@@ -657,10 +608,14 @@ ReturnDeliveryServiceOutcome planReturnOfDeliveryServices({
         ? AccountCodes.cashPhysical
         : AccountCodes.cashElectronic;
     entry = JournalEntrySpec(
-      description: 'رد أجرة توصيل معلقة من 2204',
+      description: saleType == 'deposit_reservation'
+          ? 'رد أجرة توصيل معلقة من العربون 2201'
+          : 'رد أجرة توصيل معلقة من 2204',
       lines: [
         JournalLineSpec(
-          accountCode: AccountCodes.deliveryFeesHeld,
+          accountCode: saleType == 'deposit_reservation'
+              ? AccountCodes.customerDeposits
+              : AccountCodes.deliveryFeesHeld,
           branchId: branchId,
           debitPiasters: pending,
         ),
@@ -1181,17 +1136,26 @@ PartialPaymentGoodsServicesSplit splitPartialPaymentGoodsServices({
 // C14: 2204 Delivery Fees Held helpers
 // ---------------------------------------------------------------------------
 
-/// C14: pending delivery fee is held in 2204, never in 2201 customer deposits.
-bool pendingDeliveryFeeUsesSeparateLiability() => true;
+/// C14/D6: a pending delivery fee uses the separate 2204 liability only on an
+/// immediate standard sale. On a deposit/reservation invoice it stays in 2201.
+bool pendingDeliveryFeeUsesSeparateLiability({String saleType = 'standard'}) {
+  if (saleType != 'standard' && saleType != 'deposit_reservation') {
+    throw ArgumentError('Invalid saleType "$saleType".');
+  }
+  return saleType == 'standard';
+}
 const String deliveryFeesHeldAccountCode = '2204';
 
+/// C14/D6: refund a fee held in 2204 on a standard sale. Never used for a
+/// deposit cancellation (there the pending fee is refunded from 2201).
 JournalEntrySpec buildHeldDeliveryFeeCancellationEntry({
   required String branchId,
   required int heldFeePiasters,
+  String refundAccountCode = AccountCodes.cashPhysical,
 }) {
   _positive(heldFeePiasters, 'heldFeePiasters');
   return JournalEntrySpec(
-    description: 'إلغاء أجرة توصيل معلقة من حساب 2204',
+    description: 'رد أجرة توصيل معلقة من حساب 2204',
     lines: [
       JournalLineSpec(
         accountCode: AccountCodes.deliveryFeesHeld,
@@ -1199,7 +1163,7 @@ JournalEntrySpec buildHeldDeliveryFeeCancellationEntry({
         debitPiasters: heldFeePiasters,
       ),
       JournalLineSpec(
-        accountCode: AccountCodes.customerDeposits,
+        accountCode: refundAccountCode,
         branchId: branchId,
         creditPiasters: heldFeePiasters,
       ),
@@ -1283,7 +1247,7 @@ JournalEntrySpec buildOwnerPersonalPurchaseReturnEntry({
     OwnerPersonalPurchaseReturnDestination.cashToTill => 'cash to till',
   };
   return JournalEntrySpec(
-    description: 'Purchase return (owner_personal source, )',
+    description: 'Purchase return (owner_personal source, $destinationLabel)',
     lines: [
       JournalLineSpec(
         accountCode: debitAccount,

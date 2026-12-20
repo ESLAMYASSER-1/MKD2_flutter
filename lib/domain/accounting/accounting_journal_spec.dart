@@ -324,6 +324,7 @@ class AccountingJournalEngine {
     required int invoiceRemainingDebtPiasters,
     List<int> unpaidInstallments = const [],
     String refundPaymentMethod = 'cash',
+    bool isDepositSale = false,
   }) {
     final normalizedRefundMethod =
         refundPaymentMethod.trim().isEmpty ? 'cash' : refundPaymentMethod.trim();
@@ -407,9 +408,12 @@ class AccountingJournalEngine {
       ));
     }
     if (deliveryRefunded > 0) {
-      // Round 5 C14: pending transport fee is held in 2204 until sync_transport_done posts 2203.
+      // Round 6 D6: a pending fee on a standard sale sits in 2204; on a deposit
+      // invoice it was never booked to 2204 and is refunded from 2201.
       lines.add(JournalLineSpec(
-        accountCode: AccountCodes.deliveryFeesHeld,
+        accountCode: isDepositSale
+            ? AccountCodes.customerDeposits
+            : AccountCodes.deliveryFeesHeld,
         branchId: receivingBranchId,
         debitPiasters: deliveryRefunded,
       ));
@@ -810,16 +814,24 @@ class AccountingJournalEngine {
     );
   }
 
-  /// Round 3 #8: Marks transport as done and recognizes the held delivery fee from
-  /// `2201` to `2203` (identical for standard and deposit sales).
+  /// Marks one delivery service row transport-done and recognizes its fee.
+  /// Round 6 D6:
+  /// - immediate standard sale: `Dr 2204 Delivery Fees Held / Cr 2203` (the fee
+  ///   was held in 2204 at sale posting while the row was pending);
+  /// - deposit/reservation invoice: `Dr 2201 Customer Deposits / Cr 2203` (the
+  ///   fee was never booked to 2204; it stayed in 2201 until the row was done).
   JournalEntrySpec buildTransportDoneEntry({
     required String branchId,
     required int deliveryFeePiasters,
     String? serviceId,
     String? driverId,
+    String saleType = 'standard',
   }) {
     if (deliveryFeePiasters <= 0) {
       throw ArgumentError('Transport completion requires a positive delivery fee.');
+    }
+    if (saleType != 'standard' && saleType != 'deposit_reservation') {
+      throw ArgumentError('Invalid saleType "$saleType".');
     }
     return JournalEntrySpec(
       description: serviceId == null
@@ -827,7 +839,9 @@ class AccountingJournalEngine {
           : 'اعتماد أجرة النقل للخدمة $serviceId بعد إتمام التوصيل',
       lines: [
         JournalLineSpec(
-          accountCode: AccountCodes.deliveryFeesHeld,
+          accountCode: saleType == 'deposit_reservation'
+              ? AccountCodes.customerDeposits
+              : AccountCodes.deliveryFeesHeld,
           branchId: branchId,
           debitPiasters: deliveryFeePiasters,
         ),
@@ -843,6 +857,9 @@ class AccountingJournalEngine {
   }
 
   /// Standalone deposit (goods) delivery recognition entry, mirrored on delivery reversal.
+  /// Round 6 D6: a pending delivery row's fee is NOT booked to 2204 on a deposit
+  /// invoice; it stays in 2201 until `sync_transport_done(service_id)` posts
+  /// `Dr 2201 / Cr 2203`. A done row is recognized in 2203 inside this entry.
   JournalEntrySpec buildDepositDeliveryRecognitionEntry({
     required String branchId,
     required int deliveredGoodsNetPiasters,
@@ -853,9 +870,10 @@ class AccountingJournalEngine {
     String? driverId,
     bool isDeliveryPending = false,
   }) {
+    final recognizedDeliveryFee = isDeliveryPending ? 0 : deliveryFeePiasters;
     final customerDepositCredit = deliveredGoodsNetPiasters +
         commissionPiasters +
-        deliveryFeePiasters;
+        recognizedDeliveryFee;
     final lines = <JournalLineSpec>[
       if (customerDepositCredit > 0)
         JournalLineSpec(
@@ -876,13 +894,11 @@ class AccountingJournalEngine {
           creditPiasters: commissionPiasters,
           partyId: plumberId,
         ),
-      if (deliveryFeePiasters > 0)
+      if (recognizedDeliveryFee > 0)
         JournalLineSpec(
-          accountCode: isDeliveryPending
-              ? AccountCodes.deliveryFeesHeld
-              : AccountCodes.deliveryPayable,
+          accountCode: AccountCodes.deliveryPayable,
           branchId: branchId,
-          creditPiasters: deliveryFeePiasters,
+          creditPiasters: recognizedDeliveryFee,
           partyId: driverId,
           partyType: 'driver',
         ),

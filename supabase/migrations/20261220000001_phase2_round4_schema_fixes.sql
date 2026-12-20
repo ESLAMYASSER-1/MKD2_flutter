@@ -21,10 +21,33 @@
 --      'owner_personal'), owner_reimbursements (Dr 3102 / Cr 1101/1102 separate from 3201),
 --      cashbox_shifts.owner_reimbursement_total_piasters.
 --
+-- Round 5 (C1-C17) additions are in the tail section: private RLS helper schema, drivers
+-- directory, sales_invoice_adjustments (memo rows, no journal lines), Set component sale
+-- snapshots (+ owner-only cost companion), per-row transport status, effective discount
+-- percent, opening balances direction, deferred allocation-sum constraint triggers and
+-- CHECK/FK hardening.
+--
+-- Round 6 (D1-D8) corrections:
+--   D1 CHECK constraints are not DEFERRABLE; ADD CONSTRAINT steps are idempotent; policies are
+--      dropped with standalone `drop policy if exists <p> on <t>;`.
+--   D2 drivers is created before sales_invoice_services/quotation_services reference it.
+--   D3 private helpers are SECURITY DEFINER with a fixed search_path; user_has_flag reads the
+--      requested flag column (false for unknown flags); schema/function privileges are explicit.
+--   D4 child-table RLS follows the parent invoice branch scope (never source_branch_id); drivers
+--      gets a SELECT policy and writes stay RPC-only.
+--   D5 allocated_sale_cost_piasters moved to owner-only
+--      sales_invoice_line_set_component_costs.
+--   D8 legacy backfills run before drops, every legacy column reference is guarded by
+--      information_schema, cashbox permissive policies are consolidated, allocation triggers are
+--      deferrable CONSTRAINT TRIGGERs, and local_security_state (a local Drift table) is not
+--      touched by a server migration.
+--
 -- NOTE: This migration is created locally for review and is NOT pushed to the linked cloud
 -- project until the user requests it. It is a delta on top of the Phase 2 base schema
 -- (quotations, plumbers, suppliers, deliveries, sales_returns, cashbox_shifts, etc.);
 -- apply it only after the Phase 2 base schema migration exists in supabase/migrations/.
+-- It is verified locally against the Phase 1 migration + round-3 migration + a stubbed
+-- Phase 2 base schema (supabase/tests/base_schema_stub.sql).
 
 create sequence if not exists public.sync_seq;
 
@@ -39,6 +62,92 @@ begin
   return new;
 end;
 $$;
+
+-- ============ Round 5 head: private helper schema + new tables ============
+
+-- C15/D3: one helper schema only (private). No public.current_user_* helpers are created here.
+create schema if not exists private;
+revoke all on schema private from public;
+revoke all on schema private from anon;
+grant usage on schema private to authenticated;
+
+-- D3: SECURITY DEFINER + fixed search_path; fully qualified object names.
+create or replace function private.current_user_role()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select nullif((select up.role from public.user_profiles up where up.id = auth.uid()), null)
+$$;
+
+create or replace function private.current_user_branch()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select nullif((select up.branch_id from public.user_profiles up where up.id = auth.uid()), null)
+$$;
+
+-- D3: read the requested flag column. Unknown flag -> false (never "true because another
+-- flag is false").
+create or replace function private.user_has_flag(p text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select case p
+      when 'can_purchase' then up.can_purchase
+      when 'can_expense' then up.can_expense
+      when 'can_cancel_invoice' then up.can_cancel_invoice
+      when 'can_inventory_ops' then up.can_inventory_ops
+      when 'can_override_14d_return' then up.can_override_14d_return
+      when 'can_return_set_part' then up.can_return_set_part
+      when 'can_transfer_cashbox' then up.can_transfer_cashbox
+      when 'can_payout' then up.can_payout
+      when 'can_mark_transport_done' then up.can_mark_transport_done
+      when 'can_sell_above_stock' then up.can_sell_above_stock
+      else false
+    end
+    from public.user_profiles up
+    where up.id = auth.uid()
+  ), false)
+$$;
+
+revoke all on function private.current_user_role() from public;
+revoke all on function private.current_user_branch() from public;
+revoke all on function private.user_has_flag(text) from public;
+revoke all on function private.current_user_role() from anon;
+revoke all on function private.current_user_branch() from anon;
+revoke all on function private.user_has_flag(text) from anon;
+grant execute on function private.current_user_role() to authenticated;
+grant execute on function private.current_user_branch() to authenticated;
+grant execute on function private.user_has_flag(text) to authenticated;
+
+-- C15: bump updated_at on every UPDATE for tables that have updated_at.
+create or replace function public.touch_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$ begin new.updated_at := now(); return new; end $$;
+
+-- D2: drivers directory first (sales_invoice_services/quotation_services/driver_payouts
+-- reference it). Same shape as plumbers (C7).
+create table if not exists public.drivers (
+  id uuid primary key default gen_random_uuid(),
+  client_tx_uuid uuid unique,
+  name text,
+  phone text,
+  balance_piasters bigint default 0,
+  is_active boolean not null default true,
+  sync_seq bigint not null default nextval('public.sync_seq')
+);
 
 -- 1) Owner-only catalog price audit (round 4 #1/#5/#6).
 create table if not exists public.price_history (
@@ -81,64 +190,9 @@ create table if not exists public.sales_invoice_services (
 create index if not exists idx_sales_invoice_services_invoice
   on public.sales_invoice_services (invoice_id);
 
--- ============ Round 5 head: private helper schema + new tables ============
-
--- C15: one helper schema only (private). Replace public.current_user_* usage.
-create schema if not exists private;
-
-create or replace function private.current_user_role()
-returns text
-language sql
-stable
-as $$ select nullif((select up.role from public.user_profiles up where up.id = auth.uid()), null) $$;
-
-create or replace function private.current_user_branch()
-returns uuid
-language sql
-stable
-as $$ select nullif((select up.branch_id from public.user_profiles up where up.id = auth.uid()), null) $$;
-
-create or replace function private.user_has_flag(p text)
-returns boolean
-language sql
-stable
-as $$ select coalesce((select up.can_payout from public.user_profiles up where up.id = auth.uid()), false) = (p = 'can_payout') $$;
-
--- C15: bump updated_at on every UPDATE for tables that have updated_at
--- (sales_invoice_services, quotation_services, set_conversion_items).
-create or replace function public.touch_updated_at()
-returns trigger
-language plpgsql
-set search_path = public
-as $$ begin new.updated_at := now(); return new; end $$;
-
-drop trigger if exists trg_sales_invoice_services_updated_at on public.sales_invoice_services;
-create trigger trg_sales_invoice_services_updated_at
-  before insert or update on public.sales_invoice_services
-  for each row execute function public.touch_updated_at();
-
-drop trigger if exists trg_quotation_services_updated_at on public.quotation_services;
-create trigger trg_quotation_services_updated_at
-  before insert or update on public.quotation_services
-  for each row execute function public.touch_updated_at();
-
-drop trigger if exists trg_set_conversion_items_updated_at on public.set_conversion_items;
-create trigger trg_set_conversion_items_updated_at
-  before insert or update on public.set_conversion_items
-  for each row execute function public.touch_updated_at();
-
--- C7: drivers directory (same shape as plumbers).
-create table if not exists public.drivers (
-  id uuid primary key default gen_random_uuid(),
-  client_tx_uuid uuid unique,
-  name text,
-  phone text,
-  balance_piasters bigint default 0,
-  is_active boolean not null default true,
-  sync_seq bigint not null default nextval('public.sync_seq')
-);
-
 -- C5: sales_invoice_adjustments (signed delivery-time repricing/commission deltas).
+-- Memo rows only: they change the contractual total used for remaining_piasters and carry
+-- no journal lines of their own (revenue on deposits is recognized by delivery entries).
 create table if not exists public.sales_invoice_adjustments (
   id uuid primary key default gen_random_uuid(),
   invoice_id uuid not null references public.sales_invoices(id) on delete cascade,
@@ -149,17 +203,45 @@ create table if not exists public.sales_invoice_adjustments (
   sync_seq bigint not null default nextval('public.sync_seq')
 );
 
--- C10: sale-time Set component snapshots.
+-- C10: sale-time Set component snapshots (no cost column: cost lives in the owner-only
+-- companion table below).
 create table if not exists public.sales_invoice_line_set_components (
   id uuid primary key default gen_random_uuid(),
   invoice_item_id uuid not null references public.sales_invoice_items(id) on delete cascade,
   component_product_id uuid not null references public.products(id),
   quantity numeric(14,3) not null check (quantity > 0),
   allocated_share_piasters bigint not null check (allocated_share_piasters >= 0),
-  allocated_sale_cost_piasters bigint not null check (allocated_sale_cost_piasters >= 0),
   created_at timestamptz,
   sync_seq bigint not null default nextval('public.sync_seq')
 );
+
+-- D5: owner-only cost companion (same pattern as the other *_costs tables).
+create table if not exists public.sales_invoice_line_set_component_costs (
+  component_id uuid primary key references public.sales_invoice_line_set_components(id) on delete cascade,
+  allocated_sale_cost_piasters bigint not null check (allocated_sale_cost_piasters >= 0),
+  sync_seq bigint not null default nextval('public.sync_seq')
+);
+
+-- D5: if an earlier draft of the component snapshot table carried the cost column,
+-- copy it to the owner-only companion before dropping it.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoice_line_set_components'
+      and column_name = 'allocated_sale_cost_piasters'
+  ) then
+    execute $sql$
+      insert into public.sales_invoice_line_set_component_costs (component_id, allocated_sale_cost_piasters)
+      select id, allocated_sale_cost_piasters
+      from public.sales_invoice_line_set_components
+      on conflict (component_id) do update
+        set allocated_sale_cost_piasters = excluded.allocated_sale_cost_piasters
+    $sql$;
+    alter table public.sales_invoice_line_set_components
+      drop column allocated_sale_cost_piasters;
+  end if;
+end $$;
 
 -- Services table for quotations (round 4 #2 + #7).
 create table if not exists public.quotation_services (
@@ -195,7 +277,7 @@ create table if not exists public.set_conversions (
   direction text not null check (direction in ('disassembly', 'assembly')),
   set_product_id uuid not null references public.products(id),
   quantity numeric(14, 3) not null check (quantity > 0),
-  shift_id uuid,
+  shift_id uuid references public.cashbox_shifts(id),
   employee_id uuid not null references public.user_profiles(id),
   status text not null default 'posted' check (status in ('posted', 'reversed')),
   reversal_of uuid references public.set_conversions(id),
@@ -304,6 +386,9 @@ create index if not exists idx_owner_reimbursements_shift
 -- Row Level Security on the new tables.
 alter table public.price_history enable row level security;
 alter table public.sales_invoice_services enable row level security;
+alter table public.sales_invoice_adjustments enable row level security;
+alter table public.sales_invoice_line_set_components enable row level security;
+alter table public.sales_invoice_line_set_component_costs enable row level security;
 alter table public.quotation_services enable row level security;
 alter table public.set_conversions enable row level security;
 alter table public.set_conversion_items enable row level security;
@@ -311,6 +396,7 @@ alter table public.set_conversion_item_costs enable row level security;
 alter table public.payment_allocations enable row level security;
 alter table public.supplier_payment_allocations enable row level security;
 alter table public.owner_reimbursements enable row level security;
+alter table public.drivers enable row level security;
 
 drop policy if exists price_history_owner_only on public.price_history;
 create policy price_history_owner_only on public.price_history
@@ -322,6 +408,14 @@ create policy set_conversion_item_costs_owner_only on public.set_conversion_item
   for select to authenticated
   using (private.current_user_role() = 'owner');
 
+drop policy if exists sales_invoice_line_set_component_costs_owner_only on public.sales_invoice_line_set_component_costs;
+create policy sales_invoice_line_set_component_costs_owner_only on public.sales_invoice_line_set_component_costs
+  for select to authenticated
+  using (private.current_user_role() = 'owner');
+
+-- D4: parent-invoice scope for every invoice child table (both branches, no cost data).
+-- The child predicate mirrors the parent sales_invoices SELECT policy exactly: a child row
+-- is visible exactly when its parent invoice row is visible (never source_branch_id).
 drop policy if exists sales_invoice_services_read_via_invoice on public.sales_invoice_services;
 create policy sales_invoice_services_read_via_invoice on public.sales_invoice_services
   for select to authenticated
@@ -329,9 +423,37 @@ create policy sales_invoice_services_read_via_invoice on public.sales_invoice_se
     exists (
       select 1 from public.sales_invoices si
       where si.id = invoice_id
-        and (private.current_user_role() = 'owner' or si.branch_id = private.current_user_branch())
     )
   );
+
+drop policy if exists sales_invoice_adjustments_parent_scope on public.sales_invoice_adjustments;
+create policy sales_invoice_adjustments_parent_scope on public.sales_invoice_adjustments
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.sales_invoices si
+      where si.id = invoice_id
+    )
+  );
+
+drop policy if exists sales_invoice_line_set_components_parent_scope on public.sales_invoice_line_set_components;
+create policy sales_invoice_line_set_components_parent_scope on public.sales_invoice_line_set_components
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.sales_invoice_items ii
+      join public.sales_invoices si on si.id = ii.invoice_id
+      where ii.id = invoice_item_id
+    )
+  );
+
+-- D4: drivers is a shared directory. Every authenticated employee and the Owner may read;
+-- writes only through rpc_sync_party (direct INSERT/UPDATE/DELETE revoked below).
+drop policy if exists drivers_read_auth on public.drivers;
+create policy drivers_read_auth on public.drivers
+  for select to authenticated
+  using (true);
 
 drop policy if exists quotation_services_read_auth on public.quotation_services;
 create policy quotation_services_read_auth on public.quotation_services
@@ -366,8 +488,12 @@ create policy owner_reimbursements_owner_only on public.owner_reimbursements
   for select to authenticated
   using (private.current_user_role() = 'owner');
 
--- sync_seq triggers for incrementally pulled new tables (price_history is owner-only but still
--- advances sync_seq so the Owner PC pulls it incrementally).
+-- sync_seq triggers for incrementally pulled new tables.
+drop trigger if exists trg_drivers_sync_seq on public.drivers;
+create trigger trg_drivers_sync_seq
+  before insert or update on public.drivers
+  for each row execute function public.touch_sync_seq();
+
 drop trigger if exists trg_price_history_sync_seq on public.price_history;
 create trigger trg_price_history_sync_seq
   before insert or update on public.price_history
@@ -376,6 +502,21 @@ create trigger trg_price_history_sync_seq
 drop trigger if exists trg_sales_invoice_services_sync_seq on public.sales_invoice_services;
 create trigger trg_sales_invoice_services_sync_seq
   before insert or update on public.sales_invoice_services
+  for each row execute function public.touch_sync_seq();
+
+drop trigger if exists trg_sales_invoice_adjustments_sync_seq on public.sales_invoice_adjustments;
+create trigger trg_sales_invoice_adjustments_sync_seq
+  before insert or update on public.sales_invoice_adjustments
+  for each row execute function public.touch_sync_seq();
+
+drop trigger if exists trg_sales_invoice_line_set_components_sync_seq on public.sales_invoice_line_set_components;
+create trigger trg_sales_invoice_line_set_components_sync_seq
+  before insert or update on public.sales_invoice_line_set_components
+  for each row execute function public.touch_sync_seq();
+
+drop trigger if exists trg_sales_invoice_line_set_component_costs_sync_seq on public.sales_invoice_line_set_component_costs;
+create trigger trg_sales_invoice_line_set_component_costs_sync_seq
+  before insert or update on public.sales_invoice_line_set_component_costs
   for each row execute function public.touch_sync_seq();
 
 drop trigger if exists trg_quotation_services_sync_seq on public.quotation_services;
@@ -413,13 +554,82 @@ create trigger trg_owner_reimbursements_sync_seq
   before insert or update on public.owner_reimbursements
   for each row execute function public.touch_sync_seq();
 
--- 2) Migrate existing header services into sales_invoice_services BEFORE dropping header fields.
+drop trigger if exists trg_sales_invoice_services_updated_at on public.sales_invoice_services;
+create trigger trg_sales_invoice_services_updated_at
+  before insert or update on public.sales_invoice_services
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists trg_quotation_services_updated_at on public.quotation_services;
+create trigger trg_quotation_services_updated_at
+  before insert or update on public.quotation_services
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists trg_set_conversion_items_updated_at on public.set_conversion_items;
+create trigger trg_set_conversion_items_updated_at
+  before insert or update on public.set_conversion_items
+  for each row execute function public.touch_updated_at();
+
+-- ============ Legacy header backfill (guarded) ============
+
+-- 2) Migrate existing header services into sales_invoice_services BEFORE dropping header
+-- fields. Every legacy-column reference is guarded by information_schema.
 do $$
+declare
+  v_unknown_driver uuid;
 begin
+  -- One "unknown driver" row only when a legacy delivery fee has no driver name.
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoices'
+      and column_name = 'delivery_fee_piasters'
+  ) then
+    if not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'sales_invoices'
+        and column_name = 'driver_name'
+    ) then
+      insert into public.drivers (client_tx_uuid, name, is_active)
+      values ('00000000-0000-0000-0000-000000000001', 'Unknown driver', true)
+      on conflict (client_tx_uuid) do nothing;
+    else
+      execute $sql$
+        insert into public.drivers (client_tx_uuid, name, is_active)
+        select '00000000-0000-0000-0000-000000000001', 'Unknown driver', true
+        where exists (
+          select 1 from public.sales_invoices
+          where delivery_fee_piasters > 0 and driver_name is null
+        )
+        on conflict (client_tx_uuid) do nothing
+      $sql$;
+    end if;
+  end if;
+  select id into v_unknown_driver
+  from public.drivers
+  where client_tx_uuid = '00000000-0000-0000-0000-000000000001';
+
+  -- C7: seed the drivers directory from legacy sales_invoices.driver_name.
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoices'
+      and column_name = 'driver_name'
+  ) then
+    execute $sql$
+      insert into public.drivers (name)
+      select distinct si.driver_name
+      from public.sales_invoices si
+      where si.driver_name is not null
+        and not exists (select 1 from public.drivers d where d.name = si.driver_name)
+    $sql$;
+  end if;
+
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'sales_invoices'
       and column_name = 'plumber_commission_piasters'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoices'
+      and column_name = 'plumber_id'
   ) then
     execute $sql$
       insert into public.sales_invoice_services (
@@ -434,6 +644,10 @@ begin
       from public.sales_invoices si
       where si.plumber_commission_piasters > 0
         and si.plumber_id is not null
+        and not exists (
+          select 1 from public.sales_invoice_services s
+          where s.invoice_id = si.id and s.service_type = 'plumber'
+        )
     $sql$;
   end if;
 
@@ -442,38 +656,111 @@ begin
     where table_schema = 'public' and table_name = 'sales_invoices'
       and column_name = 'delivery_fee_piasters'
   ) then
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'sales_invoices'
+        and column_name = 'driver_name'
+    ) then
+      execute $sql$
+        insert into public.sales_invoice_services (invoice_id, service_type, driver_id, amount_piasters)
+        select si.id, 'delivery', coalesce(d.id, $1), si.delivery_fee_piasters
+        from public.sales_invoices si
+        left join public.drivers d on d.name = si.driver_name
+        where si.delivery_fee_piasters > 0
+          and not exists (
+            select 1 from public.sales_invoice_services s
+            where s.invoice_id = si.id and s.service_type = 'delivery'
+          )
+      $sql$ using v_unknown_driver;
+    else
+      execute $sql$
+        insert into public.sales_invoice_services (invoice_id, service_type, driver_id, amount_piasters)
+        select si.id, 'delivery', $1, si.delivery_fee_piasters
+        from public.sales_invoices si
+        where si.delivery_fee_piasters > 0
+          and not exists (
+            select 1 from public.sales_invoice_services s
+            where s.invoice_id = si.id and s.service_type = 'delivery'
+          )
+      $sql$ using v_unknown_driver;
+    end if;
+  end if;
+
+  -- Link delivery rows to drivers by legacy name when both columns exist.
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoices'
+      and column_name = 'driver_name'
+  ) then
     execute $sql$
-      insert into public.sales_invoice_services (invoice_id, service_type, amount_piasters)
-      select si.id, 'delivery', si.delivery_fee_piasters
-      from public.sales_invoices si
-      where si.delivery_fee_piasters > 0
+      update public.sales_invoice_services sis
+      set driver_id = d.id
+      from public.drivers d, public.sales_invoices si
+      where si.id = sis.invoice_id
+        and si.driver_name = d.name
+        and sis.service_type = 'delivery'
+        and sis.driver_id is null
     $sql$;
   end if;
-exception
-  when undefined_column then
-    -- Older phase-1 shape: skip legacy header backfill.
-    null;
-end;
-$$;
+end $$;
 
 -- 2) Replace plumber/delivery header fields on sales_invoices with the services table.
--- C7: backfill drivers from legacy sales_invoices.driver_name (before dropping the legacy driver_name column).
-insert into public.drivers (name)
-select distinct driver_name from public.sales_invoices
-where driver_name is not null
-on conflict do nothing;
-update public.sales_invoice_services sis
-set driver_id = d.id
-from public.drivers d
-where sis.service_type = 'delivery'
-  and sis.driver_id is null
-  and exists (select 1 from public.sales_invoices si where si.id = sis.invoice_id and si.driver_name = d.name);
-alter table public.sales_invoices drop column if exists plumber_id;
-alter table public.sales_invoices drop column if exists commission_type;
-alter table public.sales_invoices drop column if exists commission_fixed_piasters;
-alter table public.sales_invoices drop column if exists commission_percent_basis_points;
-alter table public.sales_invoices drop column if exists plumber_commission_piasters;
-alter table public.sales_invoices drop column if exists delivery_fee_piasters;
+-- D8: drop only after the backfill is complete; otherwise keep the legacy columns and
+-- raise a notice instead of silently losing un-migrated data.
+do $$
+declare
+  v_leftover bigint := 0;
+  v_can_drop boolean := true;
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoices'
+      and column_name = 'plumber_commission_piasters'
+  ) then
+    execute $sql$
+      select count(*) from public.sales_invoices si
+      where si.plumber_commission_piasters > 0
+        and si.plumber_id is not null
+        and not exists (
+          select 1 from public.sales_invoice_services s
+          where s.invoice_id = si.id and s.service_type = 'plumber'
+        )
+    $sql$ into v_leftover;
+    if v_leftover > 0 then
+      v_can_drop := false;
+      raise notice 'Keeping legacy plumber header columns: % invoice(s) not backfilled', v_leftover;
+    end if;
+  end if;
+
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'sales_invoices'
+      and column_name = 'delivery_fee_piasters'
+  ) then
+    execute $sql$
+      select count(*) from public.sales_invoices si
+      where si.delivery_fee_piasters > 0
+        and not exists (
+          select 1 from public.sales_invoice_services s
+          where s.invoice_id = si.id and s.service_type = 'delivery'
+        )
+    $sql$ into v_leftover;
+    if v_leftover > 0 then
+      v_can_drop := false;
+      raise notice 'Keeping legacy delivery header columns: % invoice(s) not backfilled', v_leftover;
+    end if;
+  end if;
+
+  if v_can_drop then
+    alter table public.sales_invoices drop column if exists plumber_id;
+    alter table public.sales_invoices drop column if exists commission_type;
+    alter table public.sales_invoices drop column if exists commission_fixed_piasters;
+    alter table public.sales_invoices drop column if exists commission_percent_basis_points;
+    alter table public.sales_invoices drop column if exists plumber_commission_piasters;
+    alter table public.sales_invoices drop column if exists delivery_fee_piasters;
+    alter table public.sales_invoices drop column if exists driver_name;
+  end if;
+end $$;
 
 -- 2) + 3) Invoice totals and customer balance snapshot columns.
 alter table public.sales_invoices
@@ -624,6 +911,9 @@ $$;
 -- Round 3 #5 lockdown also applies to the new tables: no direct REST writes.
 revoke insert, update, delete on public.price_history from anon, authenticated;
 revoke insert, update, delete on public.sales_invoice_services from anon, authenticated;
+revoke insert, update, delete on public.sales_invoice_adjustments from anon, authenticated;
+revoke insert, update, delete on public.sales_invoice_line_set_components from anon, authenticated;
+revoke insert, update, delete on public.sales_invoice_line_set_component_costs from anon, authenticated;
 revoke insert, update, delete on public.quotation_services from anon, authenticated;
 revoke insert, update, delete on public.set_conversions from anon, authenticated;
 revoke insert, update, delete on public.set_conversion_items from anon, authenticated;
@@ -631,6 +921,8 @@ revoke insert, update, delete on public.set_conversion_item_costs from anon, aut
 revoke insert, update, delete on public.payment_allocations from anon, authenticated;
 revoke insert, update, delete on public.supplier_payment_allocations from anon, authenticated;
 revoke insert, update, delete on public.owner_reimbursements from anon, authenticated;
+revoke insert, update, delete on public.drivers from anon, authenticated;
+
 -- ============ Round 5 tail: alterations, RLS, checks, deferred triggers ============
 
 -- C7: driver_payouts driver_id (replace driver_name).
@@ -643,12 +935,22 @@ begin
     where table_schema = 'public' and table_name = 'driver_payouts'
       and column_name = 'driver_name'
   ) then
-    alter table public.driver_payouts drop column driver_name;
+    -- Backfill by name first; only drop when every named payout has a driver_id.
+    execute $sql$
+      update public.driver_payouts dp
+      set driver_id = d.id
+      from public.drivers d
+      where dp.driver_name = d.name and dp.driver_id is null
+    $sql$;
+    if exists (select 1 from public.driver_payouts where driver_id is null) then
+      raise notice 'Keeping driver_payouts.driver_name: some payouts could not be mapped to drivers';
+    else
+      alter table public.driver_payouts drop column driver_name;
+    end if;
   end if;
 end $$;
 
--- C7/C8: services tables get driver_id (if created by base schema), transport_status,
--- transport_done_at; driver_name removed.
+-- C7/C8: services tables get driver_id, transport columns.
 alter table public.sales_invoice_services
   add column if not exists driver_id uuid references public.drivers(id),
   add column if not exists transport_status text not null default 'none'
@@ -664,37 +966,55 @@ begin
     where table_schema = 'public' and table_name = 'sales_invoice_services'
       and column_name = 'driver_name'
   ) then
-    alter table public.sales_invoice_services drop column driver_name;
+    execute $sql$
+      update public.sales_invoice_services sis
+      set driver_id = d.id
+      from public.drivers d
+      where sis.driver_name = d.name and sis.driver_id is null
+    $sql$;
+    if exists (select 1 from public.sales_invoice_services where service_type = 'delivery' and driver_id is null) then
+      raise notice 'Keeping sales_invoice_services.driver_name: some delivery rows have no driver_id';
+    else
+      alter table public.sales_invoice_services drop column driver_name;
+    end if;
   end if;
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'quotation_services'
       and column_name = 'driver_name'
   ) then
-    alter table public.quotation_services drop column driver_name;
+    execute $sql$
+      update public.quotation_services qs
+      set driver_id = d.id
+      from public.drivers d
+      where qs.driver_name = d.name and qs.driver_id is null
+    $sql$;
+    if exists (select 1 from public.quotation_services where service_type = 'delivery' and driver_id is null) then
+      raise notice 'Keeping quotation_services.driver_name: some delivery rows have no driver_id';
+    else
+      alter table public.quotation_services drop column driver_name;
+    end if;
   end if;
 end $$;
 
--- Recreate service checks (driver_id instead of driver_name).
-do $$
-begin
-  alter table public.sales_invoice_services drop constraint if exists sales_invoice_services_service_driver_check;
-  alter table public.sales_invoice_services
-    add constraint sales_invoice_services_service_driver_check
-    check (
-      (service_type = 'plumber' and plumber_id is not null)
-      or (service_type = 'delivery' and driver_id is not null)
-    );
-  alter table public.quotation_services drop constraint if exists quotation_services_service_driver_check;
-  alter table public.quotation_services
-    add constraint quotation_services_service_driver_check
-    check (
-      (service_type = 'plumber' and plumber_id is not null)
-      or (service_type = 'delivery' and driver_id is not null)
-    );
-exception
-  when others then null;
-end $$;
+-- Recreate service checks (driver_id instead of driver_name). Ordinary CHECKs, NOT VALID so
+-- legacy rows are not scanned; idempotent via drop-if-exists.
+alter table public.sales_invoice_services
+  drop constraint if exists sales_invoice_services_service_driver_check;
+alter table public.sales_invoice_services
+  add constraint sales_invoice_services_service_driver_check
+  check (
+    (service_type = 'plumber' and plumber_id is not null)
+    or (service_type = 'delivery' and driver_id is not null)
+  ) not valid;
+alter table public.quotation_services
+  drop constraint if exists quotation_services_service_driver_check;
+alter table public.quotation_services
+  add constraint quotation_services_service_driver_check
+  check (
+    (service_type = 'plumber' and plumber_id is not null)
+    or (service_type = 'delivery' and driver_id is not null)
+  ) not valid;
 
 -- C6: sales_return_items.delivery_item_id (delivery-lot returns).
 alter table public.sales_return_items
@@ -713,13 +1033,23 @@ alter table public.sales_invoices
   add column if not exists transport_status text not null default 'none'
     check (transport_status in ('none','pending','done'));
 
--- C12: opening_balances explicit direction + sync_seq.
+-- C12: opening_balances explicit direction + sync_seq (positive amount).
 alter table public.opening_balances
   add column if not exists direction text not null default 'debit'
     check (direction in ('debit','credit'));
-alter table public.opening_balances
-  add column if not exists amount_piasters bigint not null default 0
-    check (amount_piasters > 0);
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'opening_balances'
+      and column_name = 'amount_piasters'
+  ) then
+    alter table public.opening_balances add column amount_piasters bigint not null default 0;
+    alter table public.opening_balances alter column amount_piasters drop default;
+    alter table public.opening_balances
+      add constraint opening_balances_amount_positive_check check (amount_piasters > 0) not valid;
+  end if;
+end $$;
 alter table public.opening_balances
   add column if not exists sync_seq bigint not null default nextval('public.sync_seq');
 
@@ -729,56 +1059,68 @@ begin
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'delivery_items'
-      and column_default is not null and column_default ilike '%default 0%'
+      and column_name = 'unit_price_piasters'
+      and column_default is not null
   ) then
     alter table public.delivery_items alter column unit_price_piasters drop default;
   end if;
 end $$;
 
--- C15: set_conversions.shift_id real FK to cashbox_shifts.
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.set_conversions'::regclass
-      and contype = 'f' and conkey = '{5}' and confrelid = 'public.cashbox_shifts'::regclass
-  ) then
-    alter table public.set_conversions
-      add constraint set_conversions_shift_id_fkey
-      foreign key (shift_id) references public.cashbox_shifts(id)
-      not valid deferrable initially immediate;
-  end if;
-end $$;
-
--- C15: CHECKs.
+-- C15/D8: five CHECKs. CHECK constraints cannot be DEFERRABLE; ADD CONSTRAINT is
+-- idempotent and NOT VALID so legacy rows are not scanned.
+alter table public.purchases
+  drop constraint if exists purchases_owner_personal_no_shift_check;
 alter table public.purchases
   add constraint purchases_owner_personal_no_shift_check
-  check (payment_source <> 'owner_personal' or shift_id is null)
-  not valid deferrable initially immediate;
+  check (payment_source <> 'owner_personal' or shift_id is null) not valid;
+
+alter table public.supplier_payments
+  drop constraint if exists supplier_payments_owner_personal_no_shift_check;
 alter table public.supplier_payments
   add constraint supplier_payments_owner_personal_no_shift_check
-  check (payment_source <> 'owner_personal' or shift_id is null)
-  not valid deferrable initially immediate;
+  check (payment_source <> 'owner_personal' or shift_id is null) not valid;
+
+alter table public.purchases
+  drop constraint if exists purchases_cashbox_paid_requires_method_check;
 alter table public.purchases
   add constraint purchases_cashbox_paid_requires_method_check
-  check (payment_source <> 'cashbox' or paid_piasters <= 0 or payment_method is not null)
-  not valid deferrable initially immediate;
+  check (payment_source <> 'cashbox' or paid_piasters <= 0 or payment_method is not null) not valid;
+
+alter table public.supplier_payments
+  drop constraint if exists supplier_payments_cashbox_requires_method_check;
 alter table public.supplier_payments
   add constraint supplier_payments_cashbox_requires_method_check
-  check (payment_source <> 'cashbox' or payment_method is not null)
-  not valid deferrable initially immediate;
+  check (payment_source <> 'cashbox' or payment_method is not null) not valid;
+
+alter table public.owner_reimbursements
+  drop constraint if exists owner_reimbursements_cash_requires_shift_check;
 alter table public.owner_reimbursements
   add constraint owner_reimbursements_cash_requires_shift_check
-  check (payment_method <> 'cash' or shift_id is not null)
-  not valid deferrable initially immediate;
+  check (payment_method <> 'cash' or shift_id is not null) not valid;
 
--- C2: cashbox_movements RLS excludes owner_reimbursement rows for employees.
-drop policy if exists cashbox_movements_employee_scope on public.cashbox_movements;
-create policy cashbox_movements_employee_scope on public.cashbox_movements
+-- C2/D8: cashbox_movements. Permissive policies are ORed, so drop every existing SELECT
+-- policy on this table (the base schema's employee policy has no single known name here)
+-- and keep exactly one policy: branch scope + the employee exclusion list.
+do $$
+declare
+  v_policy record;
+begin
+  for v_policy in
+    select policyname
+    from pg_policies
+    where schemaname = 'public' and tablename = 'cashbox_movements' and cmd = 'SELECT'
+  loop
+    execute format('drop policy if exists %I on public.cashbox_movements', v_policy.policyname);
+  end loop;
+end $$;
+create policy cashbox_movements_branch_employee_scope on public.cashbox_movements
   for select to authenticated
   using (
     private.current_user_role() = 'owner'
-    or cashbox_movements.source_type not in ('owner_withdrawal','salary_expense','owner_reimbursement')
+    or (
+      cashbox_movements.branch_id = private.current_user_branch()
+      and cashbox_movements.source_type not in ('owner_withdrawal','salary_expense','owner_reimbursement')
+    )
   );
 
 -- C12: opening_balances Owner-only.
@@ -788,90 +1130,72 @@ create policy opening_balances_owner_only on public.opening_balances
   for select to authenticated
   using (private.current_user_role() = 'owner');
 
--- C15: deferred constraint triggers for allocation sums.
+-- C15/D8: deferred allocation-sum checks. CONSTRAINT TRIGGERs are deferrable and fire on
+-- INSERT/UPDATE of the allocation rows and on UPDATE of the parent payment amount.
 create or replace function public.check_payment_alloc_total()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
+declare
+  v_payment_id uuid;
 begin
-  if (select coalesce(sum(amount_piasters), 0) from public.payment_allocations where payment_id = new.payment_id) > (select amount_piasters from public.sales_payments where id = new.payment_id) then
-    raise exception 'payment allocation total exceeds payment amount';
+  if tg_table_name = 'sales_payments' then
+    v_payment_id := new.id;
+  else
+    v_payment_id := new.payment_id;
   end if;
-  return new;
+  if (select coalesce(sum(amount_piasters), 0) from public.payment_allocations where payment_id = v_payment_id)
+     > (select amount_piasters from public.sales_payments where id = v_payment_id) then
+    raise exception 'payment allocation total exceeds payment amount for %', v_payment_id;
+  end if;
+  return null;
 end $$;
 
-create trigger trg_payment_allocations_total
-  after insert on public.payment_allocations
+drop trigger if exists trg_payment_allocations_total on public.payment_allocations;
+create constraint trigger trg_payment_allocations_total
+  after insert or update on public.payment_allocations
+  deferrable initially deferred
+  for each row execute function public.check_payment_alloc_total();
+
+drop trigger if exists trg_sales_payments_alloc_total on public.sales_payments;
+create constraint trigger trg_sales_payments_alloc_total
+  after update of amount_piasters on public.sales_payments
+  deferrable initially deferred
   for each row execute function public.check_payment_alloc_total();
 
 create or replace function public.check_supplier_payment_alloc_total()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
+declare
+  v_payment_id uuid;
 begin
-  if (select coalesce(sum(amount_piasters), 0) from public.supplier_payment_allocations where payment_id = new.payment_id) > (select amount_piasters from public.supplier_payments where id = new.payment_id) then
-    raise exception 'supplier allocation total exceeds payment amount';
+  if tg_table_name = 'supplier_payments' then
+    v_payment_id := new.id;
+  else
+    v_payment_id := new.payment_id;
   end if;
-  return new;
+  if (select coalesce(sum(amount_piasters), 0) from public.supplier_payment_allocations where payment_id = v_payment_id)
+     > (select amount_piasters from public.supplier_payments where id = v_payment_id) then
+    raise exception 'supplier allocation total exceeds payment amount for %', v_payment_id;
+  end if;
+  return null;
 end $$;
 
-create trigger trg_supplier_payment_allocations_total
-  after insert on public.supplier_payment_allocations
+drop trigger if exists trg_supplier_payment_allocations_total on public.supplier_payment_allocations;
+create constraint trigger trg_supplier_payment_allocations_total
+  after insert or update on public.supplier_payment_allocations
+  deferrable initially deferred
   for each row execute function public.check_supplier_payment_alloc_total();
 
--- C3: remove the DPAPI key blob column from local_security_state (blob is stored
--- only in a protected file outside the encrypted DB).
-do $$
-begin
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'local_security_state'
-      and column_name = 'local_db_key_dpapi_blob'
-  ) then
-    alter table public.local_security_state drop column local_db_key_dpapi_blob;
-  end if;
-end $$;
+drop trigger if exists trg_supplier_payments_alloc_total on public.supplier_payments;
+create constraint trigger trg_supplier_payments_alloc_total
+  after update of amount_piasters on public.supplier_payments
+  deferrable initially deferred
+  for each row execute function public.check_supplier_payment_alloc_total();
 
--- sync_seq triggers for the new round-5 tables (drivers, sales_invoice_adjustments,
--- sales_invoice_line_set_components).
-drop trigger if exists trg_drivers_sync_seq on public.drivers;
-create trigger trg_drivers_sync_seq
-  before insert or update on public.drivers
-  for each row execute function public.touch_sync_seq();
-
-drop trigger if exists trg_sales_invoice_adjustments_sync_seq on public.sales_invoice_adjustments;
-create trigger trg_sales_invoice_adjustments_sync_seq
-  before insert or update on public.sales_invoice_adjustments
-  for each row execute function public.touch_sync_seq();
-
-drop trigger if exists trg_sales_invoice_line_set_components_sync_seq on public.sales_invoice_line_set_components;
-create trigger trg_sales_invoice_line_set_components_sync_seq
-  before insert or update on public.sales_invoice_line_set_components
-  for each row execute function public.touch_sync_seq();
-
--- Row Level Security enabled on new tables that need policies.
-alter table public.drivers enable row level security;
-alter table public.sales_invoice_adjustments enable row level security;
-alter table public.sales_invoice_line_set_components enable row level security;
-alter table public.sales_invoice_adjustments
-  drop policy if exists sales_invoice_adjustments_parent_scope on public.sales_invoice_adjustments;
-create policy sales_invoice_adjustments_parent_scope on public.sales_invoice_adjustments
-  for select to authenticated
-  using (
-    exists (
-      select 1 from public.sales_invoices si
-      where si.id = invoice_id
-        and (private.current_user_role() = 'owner' or si.branch_id = private.current_user_branch())
-    )
-  );
-alter table public.sales_invoice_line_set_components
-  drop policy if exists sales_invoice_line_set_components_parent_scope on public.sales_invoice_line_set_components;
-create policy sales_invoice_line_set_components_parent_scope on public.sales_invoice_line_set_components
-  for select to authenticated
-  using (
-    exists (
-      select 1 from public.sales_invoice_items ii
-      where ii.id = invoice_item_id
-        and (private.current_user_role() = 'owner' or ii.source_branch_id = private.current_user_branch())
-    )
-  );
+-- D8: local_security_state is a local Drift table, not a server table. The DPAPI blob is
+-- removed in the Drift schema (lib/data/local/phase1_db.dart) and its migration test,
+-- never by a PostgreSQL migration.

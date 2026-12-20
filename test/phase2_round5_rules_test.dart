@@ -219,29 +219,26 @@ void main() {
   });
 
   group('C5: sales_invoice_adjustments and remaining formula', () {
-    test('Example A numbers: order 1,250, paid 700, adjustment -50 -> remaining 500', () {
+    test('C5/D7: adjustments are memos; Example A revenue 440 and remaining formula', () {
       final adjustment = SalesInvoiceAdjustment(
         id: 'adj1',
         invoiceId: 'invA',
         deliveryId: 'delA1',
         adjustmentType: InvoiceAdjustmentType.goodsReprice,
-        amountPiasters: -5000,
+        amountPiasters: -66000,
         createdAt: DateTime.utc(2026, 12, 20),
       );
+      // Example A: order total 1,100 EGP, delivery-time value 440 EGP -> memo -660 EGP.
       final remaining = deriveInvoiceRemainingWithAdjustments(
-        orderTotalPiasters: 125000,
+        orderTotalPiasters: 110000,
         adjustments: [adjustment],
-        paymentAllocationsPiasters: 70000,
+        paymentAllocationsPiasters: 0,
         debtReducedByReturnsPiasters: 0,
       );
-      expect(remaining, 50000);
-      final entry = buildInvoiceAdjustmentEntry(
-        branchId: 'B1',
-        adjustment: adjustment,
-      );
-      expect(entry.isBalanced, isTrue);
-      expect(entry.lines.any((l) => l.accountCode == AccountCodes.salesReturns), isTrue);
+      expect(remaining, 44000); // delivered revenue recognized is 440 EGP only
       expect(invoiceAdjustmentTypeDbValue(InvoiceAdjustmentType.goodsReprice), 'goods_reprice');
+      // No journal-entry helper exists for adjustments: they are memo rows only.
+      expect(adjustment.amountPiasters, -66000);
     });
   });
 
@@ -353,6 +350,34 @@ void main() {
         canMarkTransportDoneFlag: false,
       );
       expect(second.derivedInvoiceStatus, ServiceTransportStatus.done);
+
+      // Round 6 D6: on a deposit invoice the pending fee stayed in 2201, so
+      // transport completion debits 2201 (never 2204) and a return refunds 2201.
+      final depositSynced = syncTransportDoneForService(
+        rows: rows,
+        branchId: 'B1',
+        serviceId: 'svc1',
+        role: 'employee',
+        saleType: 'deposit_reservation',
+        nowUtc: DateTime.utc(2026, 12, 20),
+      );
+      expect(
+        depositSynced.entry.lines.singleWhere((l) => l.accountCode == AccountCodes.customerDeposits).debitPiasters,
+        5000,
+      );
+      expect(
+        depositSynced.entry.lines.any((l) => l.accountCode == AccountCodes.deliveryFeesHeld),
+        isFalse,
+      );
+      final depositReturn = planReturnOfDeliveryServices(
+        rows: depositSynced.updatedRows,
+        branchId: 'B1',
+        saleType: 'deposit_reservation',
+      );
+      expect(
+        depositReturn.refundEntry!.lines.singleWhere((l) => l.accountCode == AccountCodes.customerDeposits).debitPiasters,
+        7000,
+      );
     });
   });
 
@@ -521,12 +546,14 @@ void main() {
   });
 
   group('C14/C15/C17: 2204 held fees, allocation limit, owner return & quotation race', () {
-    test('C14: pending delivery fee uses 2204 not 2201', () {
+    test('C14/D6: pending fee uses 2204 on a standard sale but stays in 2201 on a deposit', () {
       expect(pendingDeliveryFeeUsesSeparateLiability(), isTrue);
+      expect(pendingDeliveryFeeUsesSeparateLiability(saleType: 'deposit_reservation'), isFalse);
       expect(deliveryFeesHeldAccountCode, AccountCodes.deliveryFeesHeld);
       final entry = buildHeldDeliveryFeeCancellationEntry(branchId: 'B1', heldFeePiasters: 5000);
       expect(entry.isBalanced, isTrue);
       expect(entry.lines.any((l) => l.accountCode == AccountCodes.deliveryFeesHeld), isTrue);
+      expect(entry.lines.any((l) => l.accountCode == AccountCodes.cashPhysical), isTrue);
     });
 
     test('C15: allocation sum cannot exceed payment amount; private helper schema list', () {
