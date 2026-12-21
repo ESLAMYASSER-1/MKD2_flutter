@@ -32,6 +32,9 @@ class SupabaseSyncTransport implements SyncTransport {
           ? Map<String, dynamic>.from(raw)
           : const <String, dynamic>{};
       final status = (map['status'] as String?)?.toLowerCase();
+      if (status == 'upgrade_required') {
+        return const PushResult.upgradeRequired();
+      }
       if (status != null &&
           (status.contains('reject') ||
               status.contains('conflict') ||
@@ -47,6 +50,9 @@ class SupabaseSyncTransport implements SyncTransport {
             seq is int ? seq : int.tryParse('${seq ?? ''}'),
       );
     } on RemoteException catch (error) {
+      if (error.upgradeRequired) {
+        return PushResult.upgradeRequired(errorCode: error.code ?? '426');
+      }
       if (error.transient) {
         return PushResult.transientError(error.code ?? error.message);
       }

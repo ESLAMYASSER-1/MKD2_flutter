@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../local/phase1_db.dart';
+import 'conflict_mapper.dart';
 import 'sync_transport.dart';
 
 /// Applies one pulled server row to the local Drift database.
@@ -22,12 +23,14 @@ class SyncPushReport {
   final int held;
   final int rejected;
   final int transientErrors;
+  final bool upgradeRequired;
 
   const SyncPushReport({
     required this.pushed,
     required this.held,
     required this.rejected,
     required this.transientErrors,
+    this.upgradeRequired = false,
   });
 }
 
@@ -61,6 +64,7 @@ class SyncEngine {
   final Phase1Database db;
   final SyncTransport transport;
   final Map<String, PullRowApplier> appliers;
+  final SyncConflictSink? conflictSink;
   final int pullBatchSize;
   final int maxPullPagesPerTable;
   final DateTime Function() nowUtc;
@@ -69,6 +73,7 @@ class SyncEngine {
     required this.db,
     required this.transport,
     required this.appliers,
+    this.conflictSink,
     this.pullBatchSize = 200,
     this.maxPullPagesPerTable = 1000,
     DateTime Function()? nowUtc,
@@ -100,6 +105,7 @@ class SyncEngine {
     var held = 0;
     var rejected = 0;
     var transientErrors = 0;
+    var upgradeRequired = false;
 
     for (final row in rows) {
       if (row.status == OutboxDbStatus.heldDependency &&
@@ -127,6 +133,17 @@ class SyncEngine {
         payload: payload,
       );
 
+      if (result.upgradeRequired) {
+        // 426: keep the row pending/intact and stop pushing this run.
+        await _updateOutbox(
+          row.id,
+          SyncOutboxCompanion(
+            lastError: Value(result.errorCode ?? '426_upgrade_required'),
+          ),
+        );
+        upgradeRequired = true;
+        break;
+      }
       if (result.committed) {
         await _updateOutbox(
           row.id,
@@ -157,6 +174,17 @@ class SyncEngine {
         );
         blocked.add(row.clientTxUuid);
         rejected++;
+        final conflict = conflictFromPushResult(
+          id: 'conflict-${row.id}',
+          clientTxUuid: row.clientTxUuid,
+          result: result,
+          createdAt: nowUtc(),
+          branchId: payload['p_branch_id'] as String?,
+          payload: {'event_type': row.eventType},
+        );
+        if (conflict != null) {
+          await conflictSink?.record(conflict);
+        }
       }
     }
 
@@ -165,6 +193,7 @@ class SyncEngine {
       held: held,
       rejected: rejected,
       transientErrors: transientErrors,
+      upgradeRequired: upgradeRequired,
     );
   }
 

@@ -12,18 +12,19 @@ class SupabaseBranchRepository implements BranchRepository {
   @override
   Future<List<Branch>> listActive() async {
     try {
+      // Select all columns; is_active may not exist on an older base schema.
       final rows = await client
           .from('branches')
-          .select('id, code, name, is_active')
-          .eq('is_active', true)
+          .select()
           .order('code', ascending: true);
       return rows
+          .where((row) => row['is_active'] != false)
           .map(
             (row) => Branch(
               id: row['id'] as String,
               code: row['code'] as String,
               name: row['name'] as String,
-              isActive: row['is_active'] == true,
+              isActive: row['is_active'] != false,
             ),
           )
           .toList();

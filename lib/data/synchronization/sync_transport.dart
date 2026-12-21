@@ -8,6 +8,7 @@ library;
 class PushResult {
   final bool committed;
   final bool transient;
+  final bool upgradeRequired;
   final int? committedServerSyncSeq;
   final String? conflictType;
   final String? errorCode;
@@ -15,19 +16,30 @@ class PushResult {
   const PushResult.committed({this.committedServerSyncSeq})
       : committed = true,
         transient = false,
+        upgradeRequired = false,
         conflictType = null,
         errorCode = null;
 
   const PushResult.transientError([this.errorCode])
       : committed = false,
         transient = true,
+        upgradeRequired = false,
         committedServerSyncSeq = null,
         conflictType = null;
 
   const PushResult.rejected({this.conflictType, this.errorCode})
       : committed = false,
         transient = false,
+        upgradeRequired = false,
         committedServerSyncSeq = null;
+
+  /// Server answered 426: keep the outbox row intact and prompt for an update.
+  const PushResult.upgradeRequired({this.errorCode = '426'})
+      : committed = false,
+        transient = false,
+        upgradeRequired = true,
+        committedServerSyncSeq = null,
+        conflictType = null;
 }
 
 /// One incrementally pulled server row.

@@ -22,6 +22,7 @@ class SyncConflictTypes {
   static const rejectedOperation = 'rejected_operation';
   static const clockSkew = 'clock_skew';
   static const dependencyVoided = 'dependency_voided';
+  static const quotationAlreadyConverted = 'quotation_already_converted';
 
   static const all = {
     stockShortage,
@@ -39,6 +40,7 @@ class SyncConflictTypes {
     rejectedOperation,
     clockSkew,
     dependencyVoided,
+    quotationAlreadyConverted,
   };
 }
 

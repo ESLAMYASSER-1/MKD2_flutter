@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/synchronization/sync_engine.dart';
 import '../../../domain/entities/branch.dart';
 import '../../../domain/repositories/branch_repository.dart';
 import '../../branches/domain/branch_context.dart';
+import '../../settings/data/backup_service.dart';
 import '../data/auth_repository.dart';
 import '../domain/app_session.dart';
 import '../domain/idle_lock.dart';
@@ -15,6 +18,8 @@ class FoundationController extends ChangeNotifier {
   final AuthRepository? auth;
   final SyncEngine? sync;
   final BranchRepository? branchRepository;
+  final BackupService? backupService;
+  final File? localDatabaseFile;
   final List<String> syncTables;
   final String? startupError;
   final IdleLockPolicy idlePolicy;
@@ -28,11 +33,14 @@ class FoundationController extends ChangeNotifier {
   bool _busy = false;
   String? _error;
   String? _syncSummary;
+  String? _backupSummary;
 
   FoundationController({
     this.auth,
     this.sync,
     this.branchRepository,
+    this.backupService,
+    this.localDatabaseFile,
     this.syncTables = const [],
     this.startupError,
     this.idlePolicy = const IdleLockPolicy(),
@@ -42,6 +50,8 @@ class FoundationController extends ChangeNotifier {
       : auth = null,
         sync = null,
         branchRepository = null,
+        backupService = null,
+        localDatabaseFile = null,
         syncTables = const [],
         idlePolicy = const IdleLockPolicy();
 
@@ -56,6 +66,8 @@ class FoundationController extends ChangeNotifier {
   bool get isConfigured => auth != null;
   bool get isSignedIn => _session != null;
   bool get canSync => sync != null && syncTables.isNotEmpty;
+  bool get canBackup => backupService != null && localDatabaseFile != null;
+  String? get backupSummary => _backupSummary;
 
   Future<void> initialize() async {
     if (auth == null) return;
@@ -141,6 +153,45 @@ class FoundationController extends ChangeNotifier {
       _syncSummary = 'pushed ${report.push.pushed}, held ${report.push.held}, '
           'rejected ${report.push.rejected}, retry ${report.push.transientErrors}, '
           'pulled ${report.pulls.fold<int>(0, (sum, p) => sum + p.appliedRows)}';
+    });
+  }
+
+  /// Encrypted Owner backup with the recovery passphrase.
+  Future<void> createBackup(String passphrase) async {
+    if (!canBackup) {
+      _error = 'Backup is not configured.';
+      notifyListeners();
+      return;
+    }
+    await _run(() async {
+      final result = await backupService!.createBackup(
+        databaseFile: localDatabaseFile!,
+        passphrase: passphrase,
+      );
+      _backupSummary =
+          'تم إنشاء النسخة: ${result.manifest.fileName} (${result.manifest.sizeBytes} بايت)';
+    });
+  }
+
+  /// Restores the newest backup. A `.pre_restore` copy of the current DB is kept.
+  Future<void> restoreLatestBackup(String passphrase) async {
+    if (!canBackup) {
+      _error = 'Backup is not configured.';
+      notifyListeners();
+      return;
+    }
+    await _run(() async {
+      final latest = await backupService!.latestBackup();
+      if (latest == null) {
+        throw StateError('No backup found.');
+      }
+      final result = await backupService!.restoreBackup(
+        backupFile: latest,
+        passphrase: passphrase,
+        targetDatabaseFile: localDatabaseFile!,
+      );
+      _backupSummary =
+          'تمت الاستعادة (${result.restoredBytes} بايت). أعد تشغيل التطبيق.';
     });
   }
 

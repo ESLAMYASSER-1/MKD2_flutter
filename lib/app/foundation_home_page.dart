@@ -24,6 +24,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   late final bool _ownsController;
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _backupPassphrase = TextEditingController();
   Timer? _idleTimer;
   AppSection _section = AppSection.dashboard;
 
@@ -46,6 +47,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
     _idleTimer?.cancel();
     _email.dispose();
     _password.dispose();
+    _backupPassphrase.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
@@ -250,6 +252,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
     final session = _controller.session;
     final offline = _controller.offline;
     final branch = _controller.branchContext?.selected;
+    final theme = Theme.of(context);
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -309,6 +312,55 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
             ),
           ],
         ),
+        if (session != null && session.isOwner && _controller.canBackup) ...[
+          const SizedBox(height: 20),
+          _InfoCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('النسخ الاحتياطي والاستعادة',
+                    style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _backupPassphrase,
+                  obscureText: true,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'عبارة استرداد النسخة الاحتياطية',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: _controller.busy
+                          ? null
+                          : () => _controller
+                              .createBackup(_backupPassphrase.text),
+                      icon: const Icon(Icons.backup_outlined),
+                      label: const Text('نسخة احتياطية'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _controller.busy
+                          ? null
+                          : () => _controller
+                              .restoreLatestBackup(_backupPassphrase.text),
+                      icon: const Icon(Icons.restore),
+                      label: const Text('استعادة أحدث نسخة'),
+                    ),
+                  ],
+                ),
+                if (_controller.backupSummary != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_controller.backupSummary!),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

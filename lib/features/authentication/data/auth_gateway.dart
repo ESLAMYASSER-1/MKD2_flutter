@@ -54,14 +54,14 @@ class SupabaseAuthGateway implements AuthGateway {
 
   const SupabaseAuthGateway(this.client);
 
-  String get _profileColumns =>
-      'full_name, role, branch_id, pin_hash, ${flagColumns.join(', ')}';
-
   Future<AuthUserSnapshot> _loadProfile(User user) async {
     try {
+      // Select all columns instead of naming Phase 2 columns: the cloud project
+      // may still be on the Phase 1 schema (no pin_hash / permission flags yet).
+      // RLS limits this to the caller's own profile row.
       final row = await client
           .from('user_profiles')
-          .select(_profileColumns)
+          .select()
           .eq('id', user.id)
           .single();
       return AuthUserSnapshot(
@@ -76,6 +76,12 @@ class SupabaseAuthGateway implements AuthGateway {
         pinCredential: PinCredential.tryParse(row['pin_hash'] as String?),
       );
     } on PostgrestException catch (error) {
+      if (error.code == 'PGRST116') {
+        throw RemoteException.permanent(
+          'No user_profiles row exists for this signed-in user.',
+          code: 'profile_missing',
+        );
+      }
       throw mapPostgrestException(error);
     } catch (error) {
       throw mapTransportException(error);

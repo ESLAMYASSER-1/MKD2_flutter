@@ -18,6 +18,7 @@ import 'domain/phase2_rules.dart' show LocalDbKeyPolicy;
 import 'features/authentication/data/auth_gateway.dart';
 import 'features/authentication/data/auth_repository.dart';
 import 'features/authentication/presentation/foundation_controller.dart';
+import 'features/settings/data/backup_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,6 +68,12 @@ Future<void> main() async {
           security: security,
         ),
         branchRepository: SupabaseBranchRepository(client),
+        backupService: BackupService(
+          primaryDirectory: Directory(p.join(appDataDirectory.path, 'backups')),
+          secondLocationDirectory:
+              Directory(p.join(appDataDirectory.path, 'backups_second_location')),
+        ),
+        localDatabaseFile: File(p.join(appDataDirectory.path, 'mkd2_local.db')),
         sync: SyncEngine(
           db: database,
           transport: SupabaseSyncTransport(

@@ -8,14 +8,29 @@ class RemoteException implements Exception {
   final String message;
   final String? code;
   final bool transient;
+  final bool upgradeRequired;
 
-  const RemoteException(this.message, {this.code, required this.transient});
+  const RemoteException(
+    this.message, {
+    this.code,
+    required this.transient,
+    this.upgradeRequired = false,
+  });
 
   factory RemoteException.transient(String message, {String? code}) =>
       RemoteException(message, code: code, transient: true);
 
-  factory RemoteException.permanent(String message, {String? code}) =>
-      RemoteException(message, code: code, transient: false);
+  factory RemoteException.permanent(
+    String message, {
+    String? code,
+    bool upgradeRequired = false,
+  }) =>
+      RemoteException(
+        message,
+        code: code,
+        transient: false,
+        upgradeRequired: upgradeRequired,
+      );
 
   @override
   String toString() => 'RemoteException($code): $message';

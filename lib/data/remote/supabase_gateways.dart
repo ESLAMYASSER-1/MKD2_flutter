@@ -7,17 +7,23 @@ import 'remote_gateway.dart';
 
 RemoteException mapPostgrestException(PostgrestException error) {
   final code = error.code;
+  final message = error.message.toLowerCase();
+  final upgradeRequired = code == '426' ||
+      message.contains('426') ||
+      message.contains('upgrade required');
   // Connection/resource/serialization SQLSTATE classes are worth retrying;
   // permission, constraint and validation errors are not.
-  final transient = code == null ||
-      code.startsWith('08') ||
-      code.startsWith('53') ||
-      code.startsWith('57') ||
-      code.startsWith('40');
+  final transient = !upgradeRequired &&
+      (code == null ||
+          code.startsWith('08') ||
+          code.startsWith('53') ||
+          code.startsWith('57') ||
+          code.startsWith('40'));
   return RemoteException(
     error.message,
     code: code,
     transient: transient,
+    upgradeRequired: upgradeRequired,
   );
 }
 

@@ -151,12 +151,53 @@ permissions, branches, local database, synchronization engine.
   - Migration v1 -> v4 tested: all tables created, key rows insert/read, and the
     DPAPI blob column is still absent from `local_security_state`.
 
+## Round 7 (this round) — completed
+
+- **Version gate (426)**
+  - `lib/features/settings/domain/version_gate.dart`: protocol + numeric app
+    version comparison, upgrade decision that always keeps the outbox intact.
+  - `RemoteException.upgradeRequired`, PostgREST 426 detection, and
+    `PushResult.upgradeRequired`; the engine stops pushing, leaves rows
+    `pending` and records `lastError = '426'`.
+- **Conflict / Owner review mapper**
+  - `lib/data/synchronization/conflict_mapper.dart`: conflict record, statuses,
+    mapping only for rejections (never commit/transient/426), server-row parsing,
+    Owner resolution actions (`retry`, `voidDependency`, `markResolved`,
+    `ignore`), and `quotation_already_converted` in `SyncConflictTypes`.
+  - `sync_conflict_repository.dart`: Drift-backed review queue.
+  - `SyncEngine.conflictSink`: rejected pushes are persisted automatically.
+- **Daily count audit**
+  - `lib/data/synchronization/daily_count_audit.dart`: compares local vs server
+    counts (reusing the Phase 2 mismatch rule), alerts the Owner, and stores the
+    audit time in `sync_cursors`.
+
+## Round 8 (this round) — completed
+
+- **Backup crypto**
+  - `lib/core/security/backup_crypto.dart`: AES-256-GCM with
+    PBKDF2-HMAC-SHA256 (200k iterations), random 16-byte salt + 12-byte nonce,
+    authenticated header as AAD, versioned file format, wrong passphrase and
+    tampering rejected.
+- **Backup policy / service**
+  - `lib/features/settings/domain/backup_policy.dart`: 30 daily + 12 monthly
+    retention, backup file naming/parsing.
+  - `lib/features/settings/data/backup_service.dart`: encrypted backup to two
+    locations with a JSON manifest that contains no local DB key/DPAPI data,
+    retention cleanup of both locations, latest-backup lookup, restore with a
+    `.pre_restore` rollback copy and SQLite-header validation.
+- **Shell**
+  - Owner-only backup/restore card (recovery passphrase + "backup" and "restore
+    latest" actions), wired through `FoundationController` and `main.dart`.
+
 ## Validation
 
-- `flutter test --no-pub` -> `+214 ~2: All tests passed!`
+- `flutter test --no-pub` -> `+236 ~2: All tests passed!`
 - `flutter analyze --no-pub` -> `No issues found!`
 
-## Remaining Phase 3 work
+## Phase 3 status: COMPLETE
 
-1. Conflict/review mapper, version gate (`426`), daily count audit.
-2. Backup/restore hooks and restore tool in the foundation shell.
+All Phase 3 foundation areas are implemented: project/design system,
+authentication, permissions, branches, local database, synchronization engine,
+conflict/version gate, daily audit, and backup/restore. Next phase per the
+development prompt: Phase 4 (one complete flow: product -> stock -> sales invoice
+-> cashbox -> journal entry -> print, working offline).
