@@ -109,14 +109,36 @@ permissions, branches, local database, synchronization engine.
 - **Tests**: PIN hash/verify/parse, idle thresholds, session-lock reasons,
   controller unlock/expiry, and lock-screen widget behavior.
 
+## Round 5 (this round) — completed
+
+- **Branch context**
+  - `lib/domain/entities/branch.dart`,
+    `lib/domain/repositories/branch_repository.dart`,
+    `lib/data/remote/supabase_branch_repository.dart`.
+  - `lib/features/branches/domain/branch_context.dart`: Owner may switch
+    between active branches; employees are pinned to their assigned branch.
+  - `FoundationController` loads branches after restore/sign-in and exposes
+    `branchContext` / `selectBranch`.
+- **Routing guards**
+  - `lib/app/routing/app_routes.dart`: 10 sections with `ownerOnly` /
+    `requiredPermission` metadata; `evaluateRouteAccess` denies when signed out
+    or locked and redirects unauthorized sections to the dashboard.
+- **Shell**
+  - `NavigationRail` lists only allowed sections (owner-only and flag-gated
+    sections disappear for employees), branch dropdown in the app bar
+    (read-only for employees), dashboard tiles and placeholder section pages.
+- **Tests**: branch resolution (owner switch/fallback, employee pin,
+  inactive branches), route guards (owner, employee, flags, locked), controller
+  branch switching, and a widget test proving the employee rail hides
+  owner-only/flag-gated sections.
+
 ## Validation
 
-- `flutter test --no-pub` -> `+205 ~2: All tests passed!`
+- `flutter test --no-pub` -> `+214 ~2: All tests passed!`
 - `flutter analyze --no-pub` -> `No issues found!`
 
 ## Remaining Phase 3 work
 
-1. Routing guards by role/permission; branch selector/context.
-2. Full Drift schema for the synced tables (beyond the foundation tables).
-3. Conflict/review mapper, version gate (`426`), daily count audit.
-4. Backup/restore hooks and restore tool in the foundation shell.
+1. Full Drift schema for the synced tables (beyond the foundation tables).
+2. Conflict/review mapper, version gate (`426`), daily count audit.
+3. Backup/restore hooks and restore tool in the foundation shell.

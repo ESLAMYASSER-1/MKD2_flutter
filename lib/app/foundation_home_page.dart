@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/mkd_theme.dart';
+import '../../features/authentication/domain/app_session.dart';
 import '../../features/authentication/presentation/foundation_controller.dart';
 import '../../features/authentication/presentation/lock_screen.dart';
+import 'routing/app_routes.dart';
 
-/// Phase 3 foundation shell: sign-in, branch/permission context and sync state.
-///
-/// Feature screens replace the placeholder tiles one module at a time.
+/// Phase 3 foundation shell: sign-in, branch/permission context, navigation
+/// guards, idle lock and sync state.
 class FoundationHomePage extends StatefulWidget {
   const FoundationHomePage({super.key, this.controller});
 
@@ -24,6 +25,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   Timer? _idleTimer;
+  AppSection _section = AppSection.dashboard;
 
   @override
   void initState() {
@@ -54,8 +56,6 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
       animation: _controller,
       builder: (context, _) {
         final session = _controller.session;
-        final offline = _controller.offline;
-        final theme = Theme.of(context);
         final lock = _controller.lockDecision;
         if (session != null && _controller.locked && lock != null) {
           return LockScreen(
@@ -68,161 +68,336 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
         return Listener(
           onPointerDown: (_) => _controller.recordActivity(),
           child: Scaffold(
-          appBar: AppBar(
-            title: const Text('مدير المتجر'),
-            actions: [
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 16),
-                child: Center(
-                  child: Text(
-                    session == null
-                        ? 'غير متصل'
-                        : (session.isOnline ? 'متصل' : 'غير متصل'),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Text('مرحلة الأساس', style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Text(
-                'المصادقة، الصلاحيات، الفروع، قاعدة البيانات المحلية، ومحرك المزامنة.',
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 24),
-              if (offline?.clockRollbackWarning == true) ...[
-                _InfoCard(
-                  child: Text(
-                    'تحذير: ساعة الجهاز متأخرة عن آخر وقت معروف. يتم استخدام الوقت المحمي، ولن يتم تعديل التواريخ المطبوعة.',
-                    style: TextStyle(color: MkdTheme.warning),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (!_controller.isConfigured) ...[
-                _InfoCard(
-                  child: const Text(
-                    'لم يتم ضبط اتصال الخادم بعد (SUPABASE_URL / SUPABASE_ANON_KEY).',
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ] else if (session == null) ...[
-                _InfoCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('تسجيل الدخول', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _email,
-                        textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(
-                          labelText: 'البريد الإلكتروني',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _password,
-                        obscureText: true,
-                        textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(
-                          labelText: 'كلمة المرور',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      ElevatedButton(
-                        onPressed: _controller.busy
-                            ? null
-                            : () => _controller.signIn(
-                                  email: _email.text.trim(),
-                                  password: _password.text,
-                                ),
-                        child: const Text('تسجيل الدخول'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (_controller.error != null ||
-                  _controller.startupError != null) ...[
-                _InfoCard(
-                  child: Text(
-                    _controller.startupError ?? _controller.error!,
-                    style: TextStyle(color: MkdTheme.danger),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              _FoundationTile(
-                icon: Icons.storefront_outlined,
-                title: 'الفرع',
-                value: session?.branchId ?? 'غير محدد',
-              ),
-              _FoundationTile(
-                icon: Icons.person_outline,
-                title: 'الجلسة',
-                value: session == null
-                    ? 'غير مسجل الدخول'
-                    : (session.isOwner ? 'المالك' : 'موظف'),
-              ),
-              _FoundationTile(
-                icon: Icons.timer_outlined,
-                title: 'الوضع دون اتصال',
-                value: offline == null
-                    ? 'غير متاح'
-                    : (offline.expired
-                        ? 'انتهت الجلسة — يلزم الاتصال'
-                        : 'متبقي ${_formatDuration(offline.remaining)}'),
-              ),
-              _FoundationTile(
-                icon: Icons.sync,
-                title: 'المزامنة',
-                value: _controller.syncSummary ?? 'متوقفة',
-              ),
-              const _FoundationTile(
-                icon: Icons.storage_outlined,
-                title: 'قاعدة البيانات المحلية',
-                value: 'جاهزة',
-              ),
-              if (session != null) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    ElevatedButton.icon(
-                      onPressed: _controller.busy || !_controller.canSync
-                          ? null
-                          : () => _controller.runSync(
-                                tables: _controller.syncTables,
-                              ),
-                      icon: const Icon(Icons.sync),
-                      label: const Text('مزامنة الآن'),
+            appBar: AppBar(
+              title: const Text('مدير المتجر'),
+              actions: [
+                if (session != null) _BranchSelector(controller: _controller),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8, end: 16),
+                  child: Center(
+                    child: Text(
+                      session == null
+                          ? 'غير متصل'
+                          : (session.isOnline ? 'متصل' : 'غير متصل'),
                     ),
-                    const SizedBox(width: 12),
-                    OutlinedButton(
-                      onPressed:
-                          _controller.busy ? null : _controller.signOut,
-                      child: const Text('تسجيل الخروج'),
-                    ),
-                  ],
+                  ),
                 ),
               ],
-            ],
+            ),
+            body: session == null
+                ? _buildSignedOutBody(context)
+                : _buildWorkspace(context, session),
           ),
-        ));
+        );
       },
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // Signed out
+  // ---------------------------------------------------------------------------
+  Widget _buildSignedOutBody(BuildContext context) {
+    final theme = Theme.of(context);
+    final offline = _controller.offline;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text('مرحلة الأساس', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text(
+          'المصادقة، الصلاحيات، الفروع، قاعدة البيانات المحلية، ومحرك المزامنة.',
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 24),
+        if (offline?.clockRollbackWarning == true) ...[
+          const _ClockWarning(),
+          const SizedBox(height: 12),
+        ],
+        if (!_controller.isConfigured) ...[
+          const _InfoCard(
+            child: Text(
+              'لم يتم ضبط اتصال الخادم بعد (SUPABASE_URL / SUPABASE_ANON_KEY).',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ] else ...[
+          _InfoCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('تسجيل الدخول', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _email,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'البريد الإلكتروني',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _password,
+                  obscureText: true,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: _controller.busy
+                      ? null
+                      : () => _controller.signIn(
+                            email: _email.text.trim(),
+                            password: _password.text,
+                          ),
+                  child: const Text('تسجيل الدخول'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_controller.error != null ||
+            _controller.startupError != null) ...[
+          _InfoCard(
+            child: Text(
+              _controller.startupError ?? _controller.error!,
+              style: const TextStyle(color: MkdTheme.danger),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        const _FoundationTile(
+          icon: Icons.storefront_outlined,
+          title: 'الفرع',
+          value: 'غير محدد',
+        ),
+        const _FoundationTile(
+          icon: Icons.person_outline,
+          title: 'الجلسة',
+          value: 'غير مسجل الدخول',
+        ),
+        const _FoundationTile(
+          icon: Icons.timer_outlined,
+          title: 'الوضع دون اتصال',
+          value: 'غير متاح',
+        ),
+        const _FoundationTile(
+          icon: Icons.sync,
+          title: 'المزامنة',
+          value: 'متوقفة',
+        ),
+        const _FoundationTile(
+          icon: Icons.storage_outlined,
+          title: 'قاعدة البيانات المحلية',
+          value: 'جاهزة',
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Signed in
+  // ---------------------------------------------------------------------------
+  Widget _buildWorkspace(BuildContext context, AppSession session) {
+    final allowedRoutes =
+        defaultAppRoutes.where((route) => route.isAllowed(session.permissions)).toList();
+    final effective = allowedRoutes.any((route) => route.section == _section)
+        ? _section
+        : allowedRoutes.first.section;
+    final selected = allowedRoutes
+        .firstWhere((route) => route.section == effective);
+    final guard = evaluateRouteAccess(
+      route: selected,
+      session: _controller.session,
+      lock: _controller.lockDecision,
+    );
+
+    return Row(
+      children: [
+        NavigationRail(
+          selectedIndex: allowedRoutes.indexOf(selected),
+          labelType: NavigationRailLabelType.all,
+          onDestinationSelected: (index) => setState(
+            () => _section = allowedRoutes[index].section,
+          ),
+          destinations: [
+            for (final route in allowedRoutes)
+              NavigationRailDestination(
+                icon: Icon(_iconFor(route.section)),
+                label: Text(route.titleAr),
+              ),
+          ],
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: !guard.allowed
+              ? _InfoCard(
+                  child: Text(guard.reasonAr ?? 'غير مسموح'),
+                )
+              : effective == AppSection.dashboard
+                  ? _buildDashboard(context)
+                  : _PlaceholderSection(route: selected),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDashboard(BuildContext context) {
+    final session = _controller.session;
+    final offline = _controller.offline;
+    final branch = _controller.branchContext?.selected;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        if (offline?.clockRollbackWarning == true) ...[
+          const _ClockWarning(),
+          const SizedBox(height: 12),
+        ],
+        _FoundationTile(
+          icon: Icons.storefront_outlined,
+          title: 'الفرع',
+          value: branch == null
+              ? (session?.branchId ?? 'غير محدد')
+              : '${branch.code} - ${branch.name}',
+        ),
+        _FoundationTile(
+          icon: Icons.person_outline,
+          title: 'الجلسة',
+          value: session == null
+              ? 'غير مسجل الدخول'
+              : (session.isOwner ? 'المالك' : 'موظف'),
+        ),
+        _FoundationTile(
+          icon: Icons.timer_outlined,
+          title: 'الوضع دون اتصال',
+          value: offline == null
+              ? 'غير متاح'
+              : (offline.expired
+                  ? 'انتهت الجلسة — يلزم الاتصال'
+                  : 'متبقي ${_formatDuration(offline.remaining)}'),
+        ),
+        _FoundationTile(
+          icon: Icons.sync,
+          title: 'المزامنة',
+          value: _controller.syncSummary ?? 'متوقفة',
+        ),
+        const _FoundationTile(
+          icon: Icons.storage_outlined,
+          title: 'قاعدة البيانات المحلية',
+          value: 'جاهزة',
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            ElevatedButton.icon(
+              onPressed: _controller.busy || !_controller.canSync
+                  ? null
+                  : () => _controller.runSync(
+                        tables: _controller.syncTables,
+                      ),
+              icon: const Icon(Icons.sync),
+              label: const Text('مزامنة الآن'),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton(
+              onPressed: _controller.busy ? null : _controller.signOut,
+              child: const Text('تسجيل الخروج'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static IconData _iconFor(AppSection section) => switch (section) {
+        AppSection.dashboard => Icons.dashboard_outlined,
+        AppSection.sales => Icons.point_of_sale_outlined,
+        AppSection.products => Icons.inventory_2_outlined,
+        AppSection.inventory => Icons.warehouse_outlined,
+        AppSection.purchases => Icons.shopping_cart_outlined,
+        AppSection.customers => Icons.people_outline,
+        AppSection.finance => Icons.account_balance_wallet_outlined,
+        AppSection.reports => Icons.bar_chart,
+        AppSection.employees => Icons.badge_outlined,
+        AppSection.settings => Icons.settings_outlined,
+      };
 
   static String _formatDuration(Duration duration) {
     final hours = duration.inHours;
     final minutes = duration.inMinutes.remainder(60);
     return '$hours س $minutes د';
+  }
+}
+
+class _BranchSelector extends StatelessWidget {
+  const _BranchSelector({required this.controller});
+
+  final FoundationController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final branchContext = controller.branchContext;
+    if (branchContext == null || branchContext.branches.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final selected = branchContext.selected;
+    return DropdownButton<String>(
+      value: selected?.id,
+      underline: const SizedBox.shrink(),
+      items: [
+        for (final branch in branchContext.branches)
+          DropdownMenuItem(
+            value: branch.id,
+            child: Text('${branch.code} - ${branch.name}'),
+          ),
+      ],
+      onChanged: branchContext.canSwitchBranch
+          ? (value) {
+              if (value != null) controller.selectBranch(value);
+            }
+          : null,
+    );
+  }
+}
+
+class _PlaceholderSection extends StatelessWidget {
+  const _PlaceholderSection({required this.route});
+
+  final AppRouteDefinition route;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.construction_outlined,
+              size: 48, color: MkdTheme.seed),
+          const SizedBox(height: 12),
+          Text(route.titleAr, style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 4),
+          const Text('قيد الإنشاء'),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClockWarning extends StatelessWidget {
+  const _ClockWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    return _InfoCard(
+      child: Text(
+        'تحذير: ساعة الجهاز متأخرة عن آخر وقت معروف. يتم استخدام الوقت المحمي، ولن يتم تعديل التواريخ المطبوعة.',
+        style: const TextStyle(color: MkdTheme.warning),
+      ),
+    );
   }
 }
 

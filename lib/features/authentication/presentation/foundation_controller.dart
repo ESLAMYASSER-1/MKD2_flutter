@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/synchronization/sync_engine.dart';
+import '../../../domain/entities/branch.dart';
+import '../../../domain/repositories/branch_repository.dart';
+import '../../branches/domain/branch_context.dart';
 import '../data/auth_repository.dart';
 import '../domain/app_session.dart';
 import '../domain/idle_lock.dart';
@@ -11,6 +14,7 @@ import '../domain/session_lock.dart';
 class FoundationController extends ChangeNotifier {
   final AuthRepository? auth;
   final SyncEngine? sync;
+  final BranchRepository? branchRepository;
   final List<String> syncTables;
   final String? startupError;
   final IdleLockPolicy idlePolicy;
@@ -18,6 +22,8 @@ class FoundationController extends ChangeNotifier {
   AppSession? _session;
   OfflineSessionDecision? _offline;
   SessionLockDecision? _lockDecision;
+  BranchContext? _branchContext;
+  String? _requestedBranchId;
   DateTime _lastActivityUtc = DateTime.now().toUtc();
   bool _busy = false;
   String? _error;
@@ -26,6 +32,7 @@ class FoundationController extends ChangeNotifier {
   FoundationController({
     this.auth,
     this.sync,
+    this.branchRepository,
     this.syncTables = const [],
     this.startupError,
     this.idlePolicy = const IdleLockPolicy(),
@@ -34,12 +41,14 @@ class FoundationController extends ChangeNotifier {
   FoundationController.notConfigured({this.startupError})
       : auth = null,
         sync = null,
+        branchRepository = null,
         syncTables = const [],
         idlePolicy = const IdleLockPolicy();
 
   AppSession? get session => _session;
   OfflineSessionDecision? get offline => _offline;
   SessionLockDecision? get lockDecision => _lockDecision;
+  BranchContext? get branchContext => _branchContext;
   bool get locked => _lockDecision?.locked ?? false;
   bool get busy => _busy;
   String? get error => _error;
@@ -53,6 +62,7 @@ class FoundationController extends ChangeNotifier {
     await _run(() async {
       _session = await auth!.restore();
       _lastActivityUtc = DateTime.now().toUtc();
+      await _loadBranches();
       _evaluateLock();
     });
   }
@@ -69,6 +79,7 @@ class FoundationController extends ChangeNotifier {
     await _run(() async {
       _session = await auth!.signIn(email: email, password: password);
       _lastActivityUtc = DateTime.now().toUtc();
+      await _loadBranches();
       _evaluateLock();
     });
   }
@@ -80,8 +91,43 @@ class FoundationController extends ChangeNotifier {
       _session = null;
       _offline = null;
       _lockDecision = null;
+      _branchContext = null;
+      _requestedBranchId = null;
       _syncSummary = null;
     });
+  }
+
+  /// Owner-only branch switch; employees stay pinned to their branch.
+  void selectBranch(String branchId) {
+    final context = _branchContext;
+    final current = _session;
+    if (context == null || current == null || !context.canSwitchBranch) return;
+    if (!context.contains(branchId)) return;
+    _requestedBranchId = branchId;
+    _branchContext = resolveBranchContext(
+      branches: context.branches,
+      userBranchId: current.branchId,
+      isOwner: current.isOwner,
+      requestedBranchId: branchId,
+    );
+    notifyListeners();
+  }
+
+  Future<void> _loadBranches() async {
+    final current = _session;
+    if (current == null) {
+      _branchContext = null;
+      return;
+    }
+    final List<Branch> branches = branchRepository == null
+        ? const []
+        : await branchRepository!.listActive();
+    _branchContext = resolveBranchContext(
+      branches: branches,
+      userBranchId: current.branchId,
+      isOwner: current.isOwner,
+      requestedBranchId: _requestedBranchId,
+    );
   }
 
   Future<void> runSync({required List<String> tables}) async {

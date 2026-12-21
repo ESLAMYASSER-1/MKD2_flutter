@@ -9,6 +9,7 @@ import 'core/config/supabase_config.dart';
 import 'data/local/local_database_bootstrap.dart';
 import 'data/local/local_db_key_file.dart';
 import 'data/local/local_security_state_store.dart';
+import 'data/remote/supabase_branch_repository.dart';
 import 'data/remote/supabase_gateways.dart';
 import 'data/synchronization/foundation_pull_appliers.dart';
 import 'data/synchronization/supabase_sync_transport.dart';
@@ -65,6 +66,7 @@ Future<void> main() async {
           gateway: SupabaseAuthGateway(client),
           security: security,
         ),
+        branchRepository: SupabaseBranchRepository(client),
         sync: SyncEngine(
           db: database,
           transport: SupabaseSyncTransport(
