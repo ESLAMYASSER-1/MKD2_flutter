@@ -1,0 +1,100 @@
+# Phase 3 — Foundation Progress
+
+Scope (Shop_Manager_Prompt_v4.md §18.3): project, design system, authentication,
+permissions, branches, local database, synchronization engine.
+
+## Round 1 (this round) — completed
+
+- **Design system / shell**
+  - `lib/core/theme/mkd_theme.dart`: Material 3, Arabic-first font, RTL.
+  - `lib/app/mkd_app.dart`, `lib/app/foundation_home_page.dart`: app root and
+    foundation shell; `lib/main.dart` now starts `MkdApp`.
+  - Widget smoke test for the Arabic RTL shell.
+- **Core foundation**
+  - `lib/core/constants/app_limits.dart` (72h, 24h, 14d, sync protocol v1, DB limits).
+  - `lib/core/errors/failures.dart` (sealed typed failures).
+  - `lib/core/utils/protected_clock.dart` (`max(os_utc, last_known + monotonic)`).
+- **Authentication / permissions foundation**
+  - `lib/features/authentication/domain/permission_set.dart` (all `user_profiles`
+    flags; Owner bypass; C8 transport-done is not a flag gate).
+  - `app_session.dart`, `offline_session_policy.dart` (72h offline limit and
+    24h unverified-clock cap on the protected clock).
+- **Local database foundation (Drift schema v3)**
+  - `sync_outbox` gained `depends_on_tx_uuid`, `committed_server_sync_seq`,
+    `synced_applied_in_pull`, `goods_physically_moved`.
+  - New `sync_cursors` (one pull cursor per table) and `local_stock_deltas`.
+  - Explicit `v1 -> v3` migration test (and `local_security_state` has no DPAPI
+    blob column; the blob lives in a protected file outside the encrypted DB).
+- **Synchronization engine**
+  - `lib/data/synchronization/sync_transport.dart`: transport abstraction
+    (`push`/`pull`) with commit, transient and rejection outcomes.
+  - `lib/data/synchronization/sync_engine.dart`: dependency-aware outbox push,
+    retry counting, rejection -> `held_dependency`, per-table incremental pull in
+    a transaction that advances the cursor only after every row applies.
+  - `lib/data/local/local_stock_delta_ledger.dart`: effective local stock
+    (`server + unconfirmed deltas`) and confirmation after pull.
+  - Tests cover push/held/rejected/transient, ordered idempotent pull, rollback on
+    applier failure, and `runOnce`.
+
+## Round 2 (this round) — completed
+
+- **Supabase transport**
+  - `lib/data/remote/remote_gateway.dart`: transport-neutral `RemoteRpcGateway` /
+    `RemoteTableGateway` + classified `RemoteException` (transient vs permanent).
+  - `lib/data/remote/supabase_gateways.dart`: PostgREST/Supabase implementations
+    (SQLSTATE 08/53/57/40 = retryable; others permanent).
+  - `lib/data/synchronization/supabase_sync_transport.dart`: `SyncTransport`
+    over RPC + incremental selects; event -> RPC naming
+    (`sync_offline_sale` stays, others `rpc_<event>`), commit/rejected/transient
+    mapping, ordered pull with `hasMore`.
+- **Authentication**
+  - `lib/features/authentication/data/auth_gateway.dart`: gateway contract +
+    Supabase implementation (profile flags from `user_profiles`).
+  - `lib/features/authentication/data/auth_repository.dart`: maps the server
+    user to `AppSession`, records/clears online verification, keeps the 72h
+    anchor.
+  - `lib/data/local/local_security_state_store.dart`: Drift + in-memory stores
+    for the clock/session state (no DPAPI blob column).
+  - `lib/features/authentication/presentation/foundation_controller.dart`:
+    session restore, sign-in/out, offline decision, sync trigger.
+- **Shell wiring**
+  - `FoundationHomePage` now shows a sign-in card when configured, the branch /
+    session / offline / sync tiles, and sync/sign-out actions.
+  - `main.dart` initializes Supabase when `SUPABASE_URL` / `SUPABASE_ANON_KEY`
+    are provided. The encrypted Drift DB bootstrap is still pending, so the
+    security store is in-memory in `main` for now.
+
+## Round 3 (this round) — completed
+
+- **DPAPI key protection**
+  - `lib/core/security/windows_dpapi.dart`: Win32 `CryptProtectData` /
+    `CryptUnprotectData` via `dart:ffi` (`CurrentUser` scope,
+    `CRYPTPROTECT_UI_FORBIDDEN`), with `LocalFree` cleanup.
+  - `lib/data/local/local_db_key_file.dart`: 256-bit random key generated at
+    install, protected with DPAPI, stored as a blob in a protected file
+    **outside** the encrypted DB; only the protected blob is written.
+  - `lib/data/local/local_database_bootstrap.dart`: opens the encrypted Drift DB;
+    fresh install creates the key + DB, a deleted/moved key file with an
+    existing DB **blocks** opening (no silent re-key), a different/corrupt blob
+    blocks opening.
+- **Persistence + wiring**
+  - `DriftSecurityStateStore` persists the last online verification and clock
+    state in the encrypted DB (the in-memory store remains for tests).
+  - `main.dart` now opens the encrypted DB from `%LOCALAPPDATA%\MKD2ShopManager`
+    before starting Supabase/auth, and wires the sync engine with a
+    `sales_invoices` pull applier (`foundation_pull_appliers.dart`).
+- **Tests**: DPAPI round-trip, fresh install/reopen, deleted blob blocks,
+  different key blocks, corrupted blob blocks, Drift security state round-trip.
+
+## Validation
+
+- `flutter test --no-pub` -> `+192 ~2: All tests passed!`
+- `flutter analyze --no-pub` -> `No issues found!`
+
+## Remaining Phase 3 work
+
+1. Personal PIN idle lock, clock-tamper banner, session expiry UX.
+2. Routing guards by role/permission; branch selector/context.
+3. Full Drift schema for the synced tables (beyond the foundation tables).
+4. Conflict/review mapper, version gate (`426`), daily count audit.
+5. Backup/restore hooks and restore tool in the foundation shell.

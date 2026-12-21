@@ -1,30 +1,16 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
-import 'package:shop_manager/main.dart';
+import 'package:shop_manager/app/mkd_app.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('foundation shell renders Arabic RTL context tiles',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MkdApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('مدير المتجر'), findsOneWidget);
+    expect(find.text('غير متصل'), findsOneWidget);
+    expect(find.text('الفرع'), findsOneWidget);
+    expect(find.text('الجلسة'), findsOneWidget);
+    expect(find.text('المزامنة'), findsOneWidget);
+    expect(find.text('قاعدة البيانات المحلية'), findsOneWidget);
   });
 }

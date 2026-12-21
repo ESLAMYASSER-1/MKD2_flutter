@@ -1,0 +1,100 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import '../../core/security/windows_dpapi.dart';
+import 'local_db_key_file.dart';
+import 'phase1_db.dart';
+
+enum LocalDatabaseOpenStatus {
+  opened,
+  blockedMissingKeyBlob,
+  blockedKeyMismatch,
+  blockedUnsupportedPlatform,
+}
+
+class LocalDatabaseOpenResult {
+  final LocalDatabaseOpenStatus status;
+  final Phase1Database? database;
+  final String? message;
+
+  const LocalDatabaseOpenResult({
+    required this.status,
+    this.database,
+    this.message,
+  });
+
+  bool get isOpened => status == LocalDatabaseOpenStatus.opened;
+}
+
+/// Opens the encrypted Drift database using the DPAPI-protected key blob.
+///
+/// - Fresh install (no DB, no key file): creates the key file and the DB.
+/// - Key file deleted/moved while the DB exists: blocks opening (no silent
+///   re-key, which would orphan the existing data).
+/// - Key mismatch / undecryptable blob: blocks opening.
+class LocalDatabaseBootstrap {
+  final Directory dataDirectory;
+  final LocalDbKeyFile keyFile;
+  final String databaseFileName;
+
+  const LocalDatabaseBootstrap({
+    required this.dataDirectory,
+    required this.keyFile,
+    this.databaseFileName = 'mkd2_local.db',
+  });
+
+  Future<LocalDatabaseOpenResult> open() async {
+    if (!WindowsDpapi.isSupported) {
+      return const LocalDatabaseOpenResult(
+        status: LocalDatabaseOpenStatus.blockedUnsupportedPlatform,
+        message: 'Windows DPAPI is required to open the local database.',
+      );
+    }
+
+    await dataDirectory.create(recursive: true);
+    final dbFile = File(p.join(dataDirectory.path, databaseFileName));
+
+    if (!await keyFile.exists()) {
+      if (await dbFile.exists()) {
+        return const LocalDatabaseOpenResult(
+          status: LocalDatabaseOpenStatus.blockedMissingKeyBlob,
+          message:
+              'The local database key file is missing. The local database cannot be opened; '
+              'reinstall/sign in and restore from an Owner backup.',
+        );
+      }
+      await keyFile.createKey();
+    }
+
+    Uint8List key;
+    try {
+      key = await keyFile.readKey();
+    } catch (error) {
+      return LocalDatabaseOpenResult(
+        status: LocalDatabaseOpenStatus.blockedKeyMismatch,
+        message: 'The local database key could not be decrypted: $error',
+      );
+    }
+
+    final database = Phase1Database.encryptedFile(
+      dbFile,
+      encryptionKey: encodeLocalDbKey(key),
+    );
+    try {
+      // Forces an actual open + key check before reporting success.
+      await database.customSelect('select 1').get();
+      return LocalDatabaseOpenResult(
+        status: LocalDatabaseOpenStatus.opened,
+        database: database,
+      );
+    } catch (error) {
+      await database.close();
+      return LocalDatabaseOpenResult(
+        status: LocalDatabaseOpenStatus.blockedKeyMismatch,
+        message: 'The local database could not be opened with this key: $error',
+      );
+    }
+  }
+}

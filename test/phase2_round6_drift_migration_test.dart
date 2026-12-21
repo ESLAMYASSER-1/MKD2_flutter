@@ -24,6 +24,18 @@ void main() {
         stock_qty_thousandths INTEGER NOT NULL DEFAULT 0
       );
     ''');
+    raw.execute('''
+      CREATE TABLE sync_outbox (
+        id TEXT NOT NULL PRIMARY KEY,
+        client_tx_uuid TEXT NOT NULL UNIQUE,
+        event_type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        created_at INTEGER NOT NULL
+      );
+    ''');
     raw.execute(
       "INSERT INTO local_products (id, code, name, selling_price_piasters) "
       "VALUES ('p1', 'C1', 'Product', 1000);",
@@ -67,7 +79,7 @@ void main() {
     // v3 foundation tables and outbox columns exist.
     await db.into(db.syncCursors).insert(
           SyncCursorsCompanion.insert(
-            tableName: 'sales_invoices',
+            tableKey: 'sales_invoices',
             lastSyncSeq: const Value(42),
           ),
         );

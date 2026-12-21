@@ -45,6 +45,7 @@ dependencies:
   printing: ^5.15.1
   crypto: ^3.0.8
   pointycastle: ^4.0.0
+  ffi: ^2.1.0
 
 dev_dependencies:
   flutter_test:

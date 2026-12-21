@@ -79,13 +79,13 @@ class SyncOutbox extends Table {
 
 /// One pull cursor per incrementally pulled server table (Part 2 §1.5/§1.8).
 class SyncCursors extends Table {
-  TextColumn get tableName => text()();
+  TextColumn get tableKey => text().named('table_name')();
   IntColumn get lastSyncSeq => integer().withDefault(const Constant(0))();
   DateTimeColumn get lastSyncedAt => dateTime().nullable()();
   DateTimeColumn get lastDailyCountAuditAt => dateTime().nullable()();
 
   @override
-  Set<Column> get primaryKey => {tableName};
+  Set<Column> get primaryKey => {tableKey};
 }
 
 /// Effective local stock rule (Part 1 §1.1): server quantities are never

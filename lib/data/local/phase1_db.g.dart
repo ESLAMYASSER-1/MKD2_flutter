@@ -3280,11 +3280,11 @@ class $SyncCursorsTable extends SyncCursors
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $SyncCursorsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _tableNameMeta = const VerificationMeta(
-    'tableName',
+  static const VerificationMeta _tableKeyMeta = const VerificationMeta(
+    'tableKey',
   );
   @override
-  late final GeneratedColumn<String> tableName = GeneratedColumn<String>(
+  late final GeneratedColumn<String> tableKey = GeneratedColumn<String>(
     'table_name',
     aliasedName,
     false,
@@ -3327,7 +3327,7 @@ class $SyncCursorsTable extends SyncCursors
       );
   @override
   List<GeneratedColumn> get $columns => [
-    tableName,
+    tableKey,
     lastSyncSeq,
     lastSyncedAt,
     lastDailyCountAuditAt,
@@ -3346,11 +3346,11 @@ class $SyncCursorsTable extends SyncCursors
     final data = instance.toColumns(true);
     if (data.containsKey('table_name')) {
       context.handle(
-        _tableNameMeta,
-        tableName.isAcceptableOrUnknown(data['table_name']!, _tableNameMeta),
+        _tableKeyMeta,
+        tableKey.isAcceptableOrUnknown(data['table_name']!, _tableKeyMeta),
       );
     } else if (isInserting) {
-      context.missing(_tableNameMeta);
+      context.missing(_tableKeyMeta);
     }
     if (data.containsKey('last_sync_seq')) {
       context.handle(
@@ -3383,12 +3383,12 @@ class $SyncCursorsTable extends SyncCursors
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {tableName};
+  Set<GeneratedColumn> get $primaryKey => {tableKey};
   @override
   SyncCursor map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return SyncCursor(
-      tableName: attachedDatabase.typeMapping.read(
+      tableKey: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}table_name'],
       )!,
@@ -3414,12 +3414,12 @@ class $SyncCursorsTable extends SyncCursors
 }
 
 class SyncCursor extends DataClass implements Insertable<SyncCursor> {
-  final String tableName;
+  final String tableKey;
   final int lastSyncSeq;
   final DateTime? lastSyncedAt;
   final DateTime? lastDailyCountAuditAt;
   const SyncCursor({
-    required this.tableName,
+    required this.tableKey,
     required this.lastSyncSeq,
     this.lastSyncedAt,
     this.lastDailyCountAuditAt,
@@ -3427,7 +3427,7 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    map['table_name'] = Variable<String>(tableName);
+    map['table_name'] = Variable<String>(tableKey);
     map['last_sync_seq'] = Variable<int>(lastSyncSeq);
     if (!nullToAbsent || lastSyncedAt != null) {
       map['last_synced_at'] = Variable<DateTime>(lastSyncedAt);
@@ -3442,7 +3442,7 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
 
   SyncCursorsCompanion toCompanion(bool nullToAbsent) {
     return SyncCursorsCompanion(
-      tableName: Value(tableName),
+      tableKey: Value(tableKey),
       lastSyncSeq: Value(lastSyncSeq),
       lastSyncedAt: lastSyncedAt == null && nullToAbsent
           ? const Value.absent()
@@ -3459,7 +3459,7 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return SyncCursor(
-      tableName: serializer.fromJson<String>(json['tableName']),
+      tableKey: serializer.fromJson<String>(json['tableKey']),
       lastSyncSeq: serializer.fromJson<int>(json['lastSyncSeq']),
       lastSyncedAt: serializer.fromJson<DateTime?>(json['lastSyncedAt']),
       lastDailyCountAuditAt: serializer.fromJson<DateTime?>(
@@ -3471,7 +3471,7 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
-      'tableName': serializer.toJson<String>(tableName),
+      'tableKey': serializer.toJson<String>(tableKey),
       'lastSyncSeq': serializer.toJson<int>(lastSyncSeq),
       'lastSyncedAt': serializer.toJson<DateTime?>(lastSyncedAt),
       'lastDailyCountAuditAt': serializer.toJson<DateTime?>(
@@ -3481,12 +3481,12 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
   }
 
   SyncCursor copyWith({
-    String? tableName,
+    String? tableKey,
     int? lastSyncSeq,
     Value<DateTime?> lastSyncedAt = const Value.absent(),
     Value<DateTime?> lastDailyCountAuditAt = const Value.absent(),
   }) => SyncCursor(
-    tableName: tableName ?? this.tableName,
+    tableKey: tableKey ?? this.tableKey,
     lastSyncSeq: lastSyncSeq ?? this.lastSyncSeq,
     lastSyncedAt: lastSyncedAt.present ? lastSyncedAt.value : this.lastSyncedAt,
     lastDailyCountAuditAt: lastDailyCountAuditAt.present
@@ -3495,7 +3495,7 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
   );
   SyncCursor copyWithCompanion(SyncCursorsCompanion data) {
     return SyncCursor(
-      tableName: data.tableName.present ? data.tableName.value : this.tableName,
+      tableKey: data.tableKey.present ? data.tableKey.value : this.tableKey,
       lastSyncSeq: data.lastSyncSeq.present
           ? data.lastSyncSeq.value
           : this.lastSyncSeq,
@@ -3511,7 +3511,7 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
   @override
   String toString() {
     return (StringBuffer('SyncCursor(')
-          ..write('tableName: $tableName, ')
+          ..write('tableKey: $tableKey, ')
           ..write('lastSyncSeq: $lastSyncSeq, ')
           ..write('lastSyncedAt: $lastSyncedAt, ')
           ..write('lastDailyCountAuditAt: $lastDailyCountAuditAt')
@@ -3521,46 +3521,46 @@ class SyncCursor extends DataClass implements Insertable<SyncCursor> {
 
   @override
   int get hashCode =>
-      Object.hash(tableName, lastSyncSeq, lastSyncedAt, lastDailyCountAuditAt);
+      Object.hash(tableKey, lastSyncSeq, lastSyncedAt, lastDailyCountAuditAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SyncCursor &&
-          other.tableName == this.tableName &&
+          other.tableKey == this.tableKey &&
           other.lastSyncSeq == this.lastSyncSeq &&
           other.lastSyncedAt == this.lastSyncedAt &&
           other.lastDailyCountAuditAt == this.lastDailyCountAuditAt);
 }
 
 class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
-  final Value<String> tableName;
+  final Value<String> tableKey;
   final Value<int> lastSyncSeq;
   final Value<DateTime?> lastSyncedAt;
   final Value<DateTime?> lastDailyCountAuditAt;
   final Value<int> rowid;
   const SyncCursorsCompanion({
-    this.tableName = const Value.absent(),
+    this.tableKey = const Value.absent(),
     this.lastSyncSeq = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
     this.lastDailyCountAuditAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SyncCursorsCompanion.insert({
-    required String tableName,
+    required String tableKey,
     this.lastSyncSeq = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
     this.lastDailyCountAuditAt = const Value.absent(),
     this.rowid = const Value.absent(),
-  }) : tableName = Value(tableName);
+  }) : tableKey = Value(tableKey);
   static Insertable<SyncCursor> custom({
-    Expression<String>? tableName,
+    Expression<String>? tableKey,
     Expression<int>? lastSyncSeq,
     Expression<DateTime>? lastSyncedAt,
     Expression<DateTime>? lastDailyCountAuditAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
-      if (tableName != null) 'table_name': tableName,
+      if (tableKey != null) 'table_name': tableKey,
       if (lastSyncSeq != null) 'last_sync_seq': lastSyncSeq,
       if (lastSyncedAt != null) 'last_synced_at': lastSyncedAt,
       if (lastDailyCountAuditAt != null)
@@ -3570,14 +3570,14 @@ class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
   }
 
   SyncCursorsCompanion copyWith({
-    Value<String>? tableName,
+    Value<String>? tableKey,
     Value<int>? lastSyncSeq,
     Value<DateTime?>? lastSyncedAt,
     Value<DateTime?>? lastDailyCountAuditAt,
     Value<int>? rowid,
   }) {
     return SyncCursorsCompanion(
-      tableName: tableName ?? this.tableName,
+      tableKey: tableKey ?? this.tableKey,
       lastSyncSeq: lastSyncSeq ?? this.lastSyncSeq,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       lastDailyCountAuditAt:
@@ -3589,8 +3589,8 @@ class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    if (tableName.present) {
-      map['table_name'] = Variable<String>(tableName.value);
+    if (tableKey.present) {
+      map['table_name'] = Variable<String>(tableKey.value);
     }
     if (lastSyncSeq.present) {
       map['last_sync_seq'] = Variable<int>(lastSyncSeq.value);
@@ -3612,7 +3612,7 @@ class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
   @override
   String toString() {
     return (StringBuffer('SyncCursorsCompanion(')
-          ..write('tableName: $tableName, ')
+          ..write('tableKey: $tableKey, ')
           ..write('lastSyncSeq: $lastSyncSeq, ')
           ..write('lastSyncedAt: $lastSyncedAt, ')
           ..write('lastDailyCountAuditAt: $lastDailyCountAuditAt, ')
@@ -6040,7 +6040,7 @@ typedef $$LocalSecurityStatesTableProcessedTableManager =
     >;
 typedef $$SyncCursorsTableCreateCompanionBuilder =
     SyncCursorsCompanion Function({
-      required String tableName,
+      required String tableKey,
       Value<int> lastSyncSeq,
       Value<DateTime?> lastSyncedAt,
       Value<DateTime?> lastDailyCountAuditAt,
@@ -6048,7 +6048,7 @@ typedef $$SyncCursorsTableCreateCompanionBuilder =
     });
 typedef $$SyncCursorsTableUpdateCompanionBuilder =
     SyncCursorsCompanion Function({
-      Value<String> tableName,
+      Value<String> tableKey,
       Value<int> lastSyncSeq,
       Value<DateTime?> lastSyncedAt,
       Value<DateTime?> lastDailyCountAuditAt,
@@ -6064,8 +6064,8 @@ class $$SyncCursorsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<String> get tableName => $composableBuilder(
-    column: $table.tableName,
+  ColumnFilters<String> get tableKey => $composableBuilder(
+    column: $table.tableKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6094,8 +6094,8 @@ class $$SyncCursorsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<String> get tableName => $composableBuilder(
-    column: $table.tableName,
+  ColumnOrderings<String> get tableKey => $composableBuilder(
+    column: $table.tableKey,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -6124,8 +6124,8 @@ class $$SyncCursorsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<String> get tableName =>
-      $composableBuilder(column: $table.tableName, builder: (column) => column);
+  GeneratedColumn<String> get tableKey =>
+      $composableBuilder(column: $table.tableKey, builder: (column) => column);
 
   GeneratedColumn<int> get lastSyncSeq => $composableBuilder(
     column: $table.lastSyncSeq,
@@ -6174,13 +6174,13 @@ class $$SyncCursorsTableTableManager
               $$SyncCursorsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
-                Value<String> tableName = const Value.absent(),
+                Value<String> tableKey = const Value.absent(),
                 Value<int> lastSyncSeq = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
                 Value<DateTime?> lastDailyCountAuditAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncCursorsCompanion(
-                tableName: tableName,
+                tableKey: tableKey,
                 lastSyncSeq: lastSyncSeq,
                 lastSyncedAt: lastSyncedAt,
                 lastDailyCountAuditAt: lastDailyCountAuditAt,
@@ -6188,13 +6188,13 @@ class $$SyncCursorsTableTableManager
               ),
           createCompanionCallback:
               ({
-                required String tableName,
+                required String tableKey,
                 Value<int> lastSyncSeq = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
                 Value<DateTime?> lastDailyCountAuditAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncCursorsCompanion.insert(
-                tableName: tableName,
+                tableKey: tableKey,
                 lastSyncSeq: lastSyncSeq,
                 lastSyncedAt: lastSyncedAt,
                 lastDailyCountAuditAt: lastDailyCountAuditAt,
