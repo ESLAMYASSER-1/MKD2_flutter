@@ -86,15 +86,37 @@ permissions, branches, local database, synchronization engine.
 - **Tests**: DPAPI round-trip, fresh install/reopen, deleted blob blocks,
   different key blocks, corrupted blob blocks, Drift security state round-trip.
 
+## Round 4 (this round) — completed
+
+- **Personal PIN credential**
+  - `lib/features/authentication/domain/pin_credential.dart`: PBKDF2-HMAC-SHA256
+    (120k iterations, 16-byte salt, 32-byte hash), constant-time verification,
+    `pbkdf2_sha256$iterations$salt$hash` encoding, digit/length validation.
+  - Only the user's own `pin_hash` is read into the session (employee PCs hold
+    zero Owner PIN hash); `pin_hash` is part of the own-profile select.
+- **Idle lock + session lock**
+  - `idle_lock.dart`: configurable timeout (default 10 minutes), remaining time.
+  - `session_lock.dart`: combines 72h offline expiry, 24h unverified-clock cap
+    and idle lock into one UI decision (internet required vs PIN unlock).
+  - Clock rollback warning is carried to the UI banner.
+- **Controller / UI**
+  - `FoundationController`: activity tracking, lock evaluation, PIN unlock
+    (a PIN can never bypass the 72h/24h internet requirement), sign-out reset.
+  - `LockScreen`: Arabic PIN screen, clock-tamper warning, internet-required
+    state (no PIN input), sign-out; the shell renders it when locked and shows a
+    persistent clock warning banner when unlocked.
+  - A 30-second idle timer runs only when the app is configured.
+- **Tests**: PIN hash/verify/parse, idle thresholds, session-lock reasons,
+  controller unlock/expiry, and lock-screen widget behavior.
+
 ## Validation
 
-- `flutter test --no-pub` -> `+192 ~2: All tests passed!`
+- `flutter test --no-pub` -> `+205 ~2: All tests passed!`
 - `flutter analyze --no-pub` -> `No issues found!`
 
 ## Remaining Phase 3 work
 
-1. Personal PIN idle lock, clock-tamper banner, session expiry UX.
-2. Routing guards by role/permission; branch selector/context.
-3. Full Drift schema for the synced tables (beyond the foundation tables).
-4. Conflict/review mapper, version gate (`426`), daily count audit.
-5. Backup/restore hooks and restore tool in the foundation shell.
+1. Routing guards by role/permission; branch selector/context.
+2. Full Drift schema for the synced tables (beyond the foundation tables).
+3. Conflict/review mapper, version gate (`426`), daily count audit.
+4. Backup/restore hooks and restore tool in the foundation shell.

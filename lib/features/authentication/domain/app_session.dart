@@ -1,4 +1,5 @@
 import 'permission_set.dart';
+import 'pin_credential.dart';
 
 /// Signed-in user and device session state.
 class AppSession {
@@ -6,6 +7,7 @@ class AppSession {
   final String displayName;
   final String? branchId;
   final PermissionSet permissions;
+  final PinCredential? pinCredential;
   final bool isOnline;
   final DateTime? lastOnlineVerifiedAtUtc;
   final DateTime? lastKnownUtcAt;
@@ -17,6 +19,7 @@ class AppSession {
     required this.displayName,
     required this.permissions,
     this.branchId,
+    this.pinCredential,
     this.isOnline = false,
     this.lastOnlineVerifiedAtUtc,
     this.lastKnownUtcAt,
@@ -38,6 +41,7 @@ class AppSession {
         displayName: displayName,
         branchId: branchId,
         permissions: permissions,
+        pinCredential: pinCredential,
         isOnline: isOnline ?? this.isOnline,
         lastOnlineVerifiedAtUtc:
             lastOnlineVerifiedAtUtc ?? this.lastOnlineVerifiedAtUtc,

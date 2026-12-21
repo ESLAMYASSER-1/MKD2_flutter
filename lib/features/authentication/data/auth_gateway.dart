@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/remote/remote_gateway.dart';
 import '../../../data/remote/supabase_gateways.dart';
+import '../domain/pin_credential.dart';
 
 /// Minimal signed-in user snapshot needed by the foundation.
 class AuthUserSnapshot {
@@ -11,6 +12,7 @@ class AuthUserSnapshot {
   final String role;
   final String? branchId;
   final Map<String, bool> flags;
+  final PinCredential? pinCredential;
 
   const AuthUserSnapshot({
     required this.id,
@@ -19,6 +21,7 @@ class AuthUserSnapshot {
     required this.role,
     required this.branchId,
     required this.flags,
+    this.pinCredential,
   });
 
   bool get isOwner => role == 'owner';
@@ -52,7 +55,7 @@ class SupabaseAuthGateway implements AuthGateway {
   const SupabaseAuthGateway(this.client);
 
   String get _profileColumns =>
-      'full_name, role, branch_id, ${flagColumns.join(', ')}';
+      'full_name, role, branch_id, pin_hash, ${flagColumns.join(', ')}';
 
   Future<AuthUserSnapshot> _loadProfile(User user) async {
     try {
@@ -70,6 +73,7 @@ class SupabaseAuthGateway implements AuthGateway {
         flags: {
           for (final column in flagColumns) column: row[column] == true,
         },
+        pinCredential: PinCredential.tryParse(row['pin_hash'] as String?),
       );
     } on PostgrestException catch (error) {
       throw mapPostgrestException(error);

@@ -3,17 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/synchronization/sync_engine.dart';
 import '../data/auth_repository.dart';
 import '../domain/app_session.dart';
+import '../domain/idle_lock.dart';
 import '../domain/offline_session_policy.dart';
+import '../domain/session_lock.dart';
 
-/// Foundation shell state: session, 72h offline decision and sync status.
+/// Foundation shell state: session, 72h offline decision, idle PIN lock and sync status.
 class FoundationController extends ChangeNotifier {
   final AuthRepository? auth;
   final SyncEngine? sync;
   final List<String> syncTables;
   final String? startupError;
+  final IdleLockPolicy idlePolicy;
 
   AppSession? _session;
   OfflineSessionDecision? _offline;
+  SessionLockDecision? _lockDecision;
+  DateTime _lastActivityUtc = DateTime.now().toUtc();
   bool _busy = false;
   String? _error;
   String? _syncSummary;
@@ -23,15 +28,19 @@ class FoundationController extends ChangeNotifier {
     this.sync,
     this.syncTables = const [],
     this.startupError,
+    this.idlePolicy = const IdleLockPolicy(),
   });
 
   FoundationController.notConfigured({this.startupError})
       : auth = null,
         sync = null,
-        syncTables = const [];
+        syncTables = const [],
+        idlePolicy = const IdleLockPolicy();
 
   AppSession? get session => _session;
   OfflineSessionDecision? get offline => _offline;
+  SessionLockDecision? get lockDecision => _lockDecision;
+  bool get locked => _lockDecision?.locked ?? false;
   bool get busy => _busy;
   String? get error => _error;
   String? get syncSummary => _syncSummary;
@@ -43,7 +52,8 @@ class FoundationController extends ChangeNotifier {
     if (auth == null) return;
     await _run(() async {
       _session = await auth!.restore();
-      _evaluateOffline();
+      _lastActivityUtc = DateTime.now().toUtc();
+      _evaluateLock();
     });
   }
 
@@ -58,7 +68,8 @@ class FoundationController extends ChangeNotifier {
     }
     await _run(() async {
       _session = await auth!.signIn(email: email, password: password);
-      _evaluateOffline();
+      _lastActivityUtc = DateTime.now().toUtc();
+      _evaluateLock();
     });
   }
 
@@ -68,6 +79,7 @@ class FoundationController extends ChangeNotifier {
       await auth!.signOut();
       _session = null;
       _offline = null;
+      _lockDecision = null;
       _syncSummary = null;
     });
   }
@@ -86,22 +98,64 @@ class FoundationController extends ChangeNotifier {
     });
   }
 
-  /// Re-evaluates the offline session on a timer / app resume.
-  void refreshOfflineDecision() {
-    _evaluateOffline();
+  /// Any user interaction resets the idle timer.
+  void recordActivity({DateTime? nowUtc}) {
+    final now = nowUtc ??
+        _lockDecision?.offline.protectedNowUtc ??
+        DateTime.now().toUtc();
+    _lastActivityUtc = now;
+    _evaluateLock(nowUtc: now);
     notifyListeners();
   }
 
-  void _evaluateOffline() {
+  /// Re-evaluates the lock on a timer / app resume.
+  void refreshOfflineDecision({DateTime? nowUtc}) {
+    _evaluateLock(nowUtc: nowUtc);
+    notifyListeners();
+  }
+
+  /// Unlocks with the user's own PIN. A PIN can never bypass the 72h/24h
+  /// internet requirement.
+  void unlockWithPin(String pin) {
+    final current = _session;
+    if (current == null) return;
+    if (_lockDecision?.requiresInternet ?? false) {
+      _error = 'Internet connection is required to continue.';
+      notifyListeners();
+      return;
+    }
+    final credential = current.pinCredential;
+    if (credential == null) {
+      _error = 'No personal PIN is configured for this user.';
+      notifyListeners();
+      return;
+    }
+    if (!credential.verify(pin)) {
+      _error = 'Incorrect PIN.';
+      notifyListeners();
+      return;
+    }
+    _error = null;
+    final now = _lockDecision?.offline.protectedNowUtc ?? DateTime.now().toUtc();
+    _lastActivityUtc = now;
+    _evaluateLock(nowUtc: now);
+    notifyListeners();
+  }
+
+  void _evaluateLock({DateTime? nowUtc}) {
     final current = _session;
     if (current == null) {
       _offline = null;
+      _lockDecision = null;
       return;
     }
-    _offline = evaluateOfflineSession(
+    _lockDecision = evaluateSessionLock(
       session: current,
-      osNowUtc: DateTime.now().toUtc(),
+      osNowUtc: nowUtc ?? DateTime.now().toUtc(),
+      lastActivityUtc: _lastActivityUtc,
+      idlePolicy: idlePolicy,
     );
+    _offline = _lockDecision!.offline;
   }
 
   Future<void> _run(Future<void> Function() action) async {

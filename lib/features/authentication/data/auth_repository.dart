@@ -55,6 +55,7 @@ class AuthRepository {
           isOwner: user.isOwner,
           flags: user.flags,
         ),
+        pinCredential: user.pinCredential,
         isOnline: isOnline,
         lastOnlineVerifiedAtUtc: state.lastOnlineVerifiedAt,
         lastKnownUtcAt: state.lastKnownUtcAt,

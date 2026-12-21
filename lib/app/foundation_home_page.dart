@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/mkd_theme.dart';
 import '../../features/authentication/presentation/foundation_controller.dart';
+import '../../features/authentication/presentation/lock_screen.dart';
 
 /// Phase 3 foundation shell: sign-in, branch/permission context and sync state.
 ///
@@ -22,6 +23,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   late final bool _ownsController;
   final _email = TextEditingController();
   final _password = TextEditingController();
+  Timer? _idleTimer;
 
   @override
   void initState() {
@@ -30,11 +32,16 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
     _controller = widget.controller ?? FoundationController.notConfigured();
     if (_controller.isConfigured) {
       unawaited(_controller.initialize());
+      _idleTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => _controller.refreshOfflineDecision(),
+      );
     }
   }
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
     _email.dispose();
     _password.dispose();
     if (_ownsController) _controller.dispose();
@@ -49,7 +56,18 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
         final session = _controller.session;
         final offline = _controller.offline;
         final theme = Theme.of(context);
-        return Scaffold(
+        final lock = _controller.lockDecision;
+        if (session != null && _controller.locked && lock != null) {
+          return LockScreen(
+            decision: lock,
+            hasPin: session.pinCredential != null,
+            onUnlock: _controller.unlockWithPin,
+            onSignOut: _controller.signOut,
+          );
+        }
+        return Listener(
+          onPointerDown: (_) => _controller.recordActivity(),
+          child: Scaffold(
           appBar: AppBar(
             title: const Text('مدير المتجر'),
             actions: [
@@ -75,6 +93,15 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 24),
+              if (offline?.clockRollbackWarning == true) ...[
+                _InfoCard(
+                  child: Text(
+                    'تحذير: ساعة الجهاز متأخرة عن آخر وقت معروف. يتم استخدام الوقت المحمي، ولن يتم تعديل التواريخ المطبوعة.',
+                    style: TextStyle(color: MkdTheme.warning),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (!_controller.isConfigured) ...[
                 _InfoCard(
                   child: const Text(
@@ -187,7 +214,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
               ],
             ],
           ),
-        );
+        ));
       },
     );
   }
