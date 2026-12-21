@@ -132,6 +132,25 @@ permissions, branches, local database, synchronization engine.
   branch switching, and a widget test proving the employee rail hides
   owner-only/flag-gated sections.
 
+## Round 6 (this round) — completed
+
+- **Full Drift schema (v4)**
+  - `phase1_db.dart` now declares 72 tables across the documented local scopes:
+    foundation/infrastructure, catalog & parties, sales/quotations/deliveries/
+    returns/payments/Sets, inventory/transfers/purchases/suppliers, cashbox/
+    payouts, and Owner-only accounting/audit.
+  - Table definitions are split into part files:
+    `lib/data/local/tables/catalog_tables.dart`,
+    `sales_tables.dart`, `inventory_purchase_tables.dart`, `finance_tables.dart`.
+  - The four existing synced tables (`local_products`, `local_sales_invoices`,
+    `local_sales_invoice_items`, `local_stock_movements`) gained their Phase 2
+    columns.
+  - Cost tables are separate (`local_*_costs`), so employee-readable tables keep
+    no cost columns; `payment_allocations`/`installment_schedules` have no local
+    FK to Owner-only opening balances.
+  - Migration v1 -> v4 tested: all tables created, key rows insert/read, and the
+    DPAPI blob column is still absent from `local_security_state`.
+
 ## Validation
 
 - `flutter test --no-pub` -> `+214 ~2: All tests passed!`
@@ -139,6 +158,5 @@ permissions, branches, local database, synchronization engine.
 
 ## Remaining Phase 3 work
 
-1. Full Drift schema for the synced tables (beyond the foundation tables).
-2. Conflict/review mapper, version gate (`426`), daily count audit.
-3. Backup/restore hooks and restore tool in the foundation shell.
+1. Conflict/review mapper, version gate (`426`), daily count audit.
+2. Backup/restore hooks and restore tool in the foundation shell.

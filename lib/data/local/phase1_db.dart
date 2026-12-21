@@ -5,14 +5,32 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 part 'phase1_db.g.dart';
+part 'tables/catalog_tables.dart';
+part 'tables/sales_tables.dart';
+part 'tables/inventory_purchase_tables.dart';
+part 'tables/finance_tables.dart';
 
 class LocalProducts extends Table {
   TextColumn get id => text()();
   TextColumn get code => text().unique()();
   TextColumn get name => text()();
   TextColumn get category => text().withDefault(const Constant('عام'))();
+  TextColumn get unit => text().withDefault(const Constant('قطعة'))();
   IntColumn get sellingPricePiasters => integer()();
+  IntColumn get contractorPricePiasters => integer().withDefault(const Constant(0))();
+  BoolColumn get isSet => boolean().withDefault(const Constant(false))();
+  TextColumn get brand => text().nullable()();
+  TextColumn get manufacturer => text().nullable()();
+  TextColumn get description => text().nullable()();
+  TextColumn get color => text().nullable()();
+  TextColumn get size => text().nullable()();
+  TextColumn get model => text().nullable()();
+  IntColumn get defaultWarrantyMonths => integer().withDefault(const Constant(0))();
+  IntColumn get minStockThousandths => integer().withDefault(const Constant(0))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   IntColumn get stockQtyThousandths => integer().withDefault(const Constant(0))();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+  IntColumn get syncSeq => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -23,10 +41,22 @@ class LocalSalesInvoices extends Table {
   TextColumn get clientTxUuid => text().unique()();
   TextColumn get invoiceNumber => text().unique()();
   TextColumn get branchId => text()();
+  TextColumn get customerId => text().nullable()();
+  TextColumn get employeeId => text().nullable()();
+  TextColumn get saleType => text().withDefault(const Constant('standard'))();
+  TextColumn get status => text().withDefault(const Constant('posted'))();
+  IntColumn get subtotalPiasters => integer().withDefault(const Constant(0))();
+  IntColumn get discountPiasters => integer().withDefault(const Constant(0))();
+  IntColumn get taxPiasters => integer().withDefault(const Constant(0))();
   IntColumn get totalPiasters => integer()();
   IntColumn get paidPiasters => integer()();
+  IntColumn get remainingPiasters => integer().withDefault(const Constant(0))();
+  TextColumn get convertedFromQuotationId => text().nullable()();
+  TextColumn get reversalOf => text().nullable()();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))();
   DateTimeColumn get clientCreatedAt => dateTime()();
+  DateTimeColumn get serverCreatedAt => dateTime().nullable()();
+  IntColumn get syncSeq => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -36,9 +66,20 @@ class LocalSalesInvoiceItems extends Table {
   TextColumn get id => text()();
   TextColumn get invoiceId => text().references(LocalSalesInvoices, #id)();
   TextColumn get productId => text()();
+  TextColumn get parentSetProductId => text().nullable()();
+  TextColumn get sourceBranchId => text().nullable()();
   IntColumn get qtyThousandths => integer()();
+  IntColumn get deliveredQtyThousandths => integer().withDefault(const Constant(0))();
+  IntColumn get cancelledQtyThousandths => integer().withDefault(const Constant(0))();
+  IntColumn get returnedQtyThousandths => integer().withDefault(const Constant(0))();
   IntColumn get unitPricePiasters => integer()();
+  IntColumn get discountPiasters => integer().withDefault(const Constant(0))();
   IntColumn get lineTotalPiasters => integer()();
+  IntColumn get warrantyMonths => integer().withDefault(const Constant(0))();
+  DateTimeColumn get warrantyStartDate => dateTime().nullable()();
+  DateTimeColumn get warrantyEndDate => dateTime().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+  IntColumn get syncSeq => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -47,11 +88,16 @@ class LocalSalesInvoiceItems extends Table {
 class LocalStockMovements extends Table {
   TextColumn get id => text()();
   TextColumn get clientTxUuid => text()();
+  TextColumn get documentLineId => text().nullable()();
   TextColumn get branchId => text()();
   TextColumn get productId => text()();
   IntColumn get deltaQtyThousandths => integer()();
+  TextColumn get movementType => text().withDefault(const Constant('sale'))();
+  TextColumn get referenceType => text().nullable()();
   TextColumn get referenceId => text()();
+  TextColumn get createdBy => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
+  IntColumn get syncSeq => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -72,6 +118,31 @@ class SyncOutbox extends Table {
   IntColumn get retryCount => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Local-only clock/session state kept inside the encrypted database.
+///
+/// Round 6 D8: the DPAPI-protected database key blob is deliberately NOT a
+/// column here. It lives in a protected file outside the encrypted database
+/// (`LocalDbKeyPolicy.blobFileName`, CurrentUser scope), so deleting that file
+/// blocks opening the DB and recovery is reinstall + Owner backup restore.
+class LocalSecurityStates extends Table {
+  TextColumn get id => text().withDefault(const Constant('singleton'))();
+  DateTimeColumn get lastKnownUtcAt => dateTime().nullable()();
+  DateTimeColumn get monotonicCheckpointUtcAt => dateTime().nullable()();
+  BoolColumn get isTimeUnverifiedMode =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get unverifiedAppUsageMs => integer().withDefault(const Constant(0))();
+  DateTimeColumn get lastOnlineVerifiedAt => dateTime().nullable()();
+  TextColumn get workstationCode => text().nullable()();
+  IntColumn get localSchemaVersion => integer().withDefault(const Constant(4))();
+  DateTimeColumn get lastBackupAt => dateTime().nullable()();
+
+  @override
+  String get tableName => 'local_security_state';
 
   @override
   Set<Column> get primaryKey => {id};
@@ -104,49 +175,9 @@ class LocalStockDeltas extends Table {
   Set<Column> get primaryKey => {txUuid, branchId, productId};
 }
 
-/// Local-only clock/session state kept inside the encrypted database.
-///
-/// Round 6 D8: the DPAPI-protected database key blob is deliberately NOT a
-/// column here. It lives in a protected file outside the encrypted database
-/// (`LocalDbKeyPolicy.blobFileName`, CurrentUser scope), so deleting that file
-/// blocks opening the DB and recovery is reinstall + Owner backup restore.
-class LocalSecurityStates extends Table {
-  TextColumn get id => text().withDefault(const Constant('singleton'))();
-  DateTimeColumn get lastKnownUtcAt => dateTime().nullable()();
-  DateTimeColumn get monotonicCheckpointUtcAt => dateTime().nullable()();
-  BoolColumn get isTimeUnverifiedMode =>
-      boolean().withDefault(const Constant(false))();
-  IntColumn get unverifiedAppUsageMs => integer().withDefault(const Constant(0))();
-  DateTimeColumn get lastOnlineVerifiedAt => dateTime().nullable()();
-  TextColumn get workstationCode => text().nullable()();
-  IntColumn get localSchemaVersion => integer().withDefault(const Constant(2))();
-  DateTimeColumn get lastBackupAt => dateTime().nullable()();
-
-  @override
-  String get tableName => 'local_security_state';
-
-  @override
-  Set<Column> get primaryKey => {id};
-}
-
-class OfflineSaleItemInput {
-  final String itemId;
-  final String productId;
-  final int qtyThousandths;
-  final int unitPricePiasters;
-
-  const OfflineSaleItemInput({
-    required this.itemId,
-    required this.productId,
-    required this.qtyThousandths,
-    required this.unitPricePiasters,
-  });
-
-  int get lineTotalPiasters => ((qtyThousandths * unitPricePiasters) / 1000).round();
-}
-
 @DriftDatabase(
   tables: [
+    // Foundation / infrastructure.
     LocalProducts,
     LocalSalesInvoices,
     LocalSalesInvoiceItems,
@@ -155,13 +186,81 @@ class OfflineSaleItemInput {
     LocalSecurityStates,
     SyncCursors,
     LocalStockDeltas,
+    // Catalog, parties, branches.
+    LocalBranches,
+    LocalWorkstationCounters,
+    LocalUserProfiles,
+    LocalInvoiceSettings,
+    LocalCustomers,
+    LocalSuppliers,
+    LocalPlumbers,
+    LocalDrivers,
+    LocalProductSetComponents,
+    LocalBranchStock,
+    LocalBranchStockCosts,
+    LocalProductCosts,
+    LocalPriceHistory,
+    // Sales, quotations, deliveries, returns, payments, Sets.
+    LocalQuotations,
+    LocalQuotationItems,
+    LocalQuotationServices,
+    LocalSalesInvoiceServices,
+    LocalSalesInvoiceAdjustments,
+    LocalSalesInvoiceLineSetComponents,
+    LocalSalesInvoiceLineSetComponentCosts,
+    LocalSalesInvoiceItemCosts,
+    LocalDeliveries,
+    LocalDeliveryItems,
+    LocalSalesPayments,
+    LocalPaymentAllocations,
+    LocalInstallmentSchedules,
+    LocalSalesReturns,
+    LocalSalesReturnItems,
+    LocalSalesReturnItemCosts,
+    LocalSetConversions,
+    LocalSetConversionItems,
+    LocalSetConversionItemCosts,
+    // Inventory, transfers, purchases, suppliers.
+    LocalStockMovementCosts,
+    LocalBranchTransfers,
+    LocalBranchTransferItems,
+    LocalBranchTransferItemCosts,
+    LocalInventoryAdjustments,
+    LocalInventoryAdjustmentItems,
+    LocalInventoryAdjustmentItemCosts,
+    LocalPurchases,
+    LocalPurchaseItems,
+    LocalPurchaseReturns,
+    LocalPurchaseReturnItems,
+    LocalSupplierPayments,
+    LocalSupplierPaymentAllocations,
+    // Cashbox, payouts, owner-only accounting and audit.
+    LocalCashboxShifts,
+    LocalCashboxMovements,
+    LocalCashboxTransfers,
+    LocalPlumberPayouts,
+    LocalDriverPayouts,
+    LocalExpenseCategories,
+    LocalExpenses,
+    LocalOwnerWithdrawals,
+    LocalOwnerReimbursements,
+    LocalAccounts,
+    LocalAccountingPeriods,
+    LocalFiscalYearClosings,
+    LocalJournalEntries,
+    LocalJournalLines,
+    LocalOpeningBalances,
+    LocalArchiveLogs,
+    LocalArchiveDeletionMarkers,
+    LocalSyncConflicts,
+    LocalAuditLog,
   ],
 )
 class Phase1Database extends _$Phase1Database {
   Phase1Database(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -181,6 +280,57 @@ class Phase1Database extends _$Phase1Database {
             await m.addColumn(syncOutbox, syncOutbox.goodsPhysicallyMoved);
             await m.createTable(syncCursors);
             await m.createTable(localStockDeltas);
+          }
+          // v4: full Phase 2 local schema. Existing synced tables gain their
+          // Phase 2 columns; every missing table is created (IF NOT EXISTS).
+          if (from < 4) {
+            await m.addColumn(localProducts, localProducts.contractorPricePiasters);
+            await m.addColumn(localProducts, localProducts.unit);
+            await m.addColumn(localProducts, localProducts.isSet);
+            await m.addColumn(localProducts, localProducts.brand);
+            await m.addColumn(localProducts, localProducts.manufacturer);
+            await m.addColumn(localProducts, localProducts.description);
+            await m.addColumn(localProducts, localProducts.color);
+            await m.addColumn(localProducts, localProducts.size);
+            await m.addColumn(localProducts, localProducts.model);
+            await m.addColumn(localProducts, localProducts.defaultWarrantyMonths);
+            await m.addColumn(localProducts, localProducts.minStockThousandths);
+            await m.addColumn(localProducts, localProducts.isActive);
+            await m.addColumn(localProducts, localProducts.updatedAt);
+            await m.addColumn(localProducts, localProducts.syncSeq);
+
+            await m.addColumn(localSalesInvoices, localSalesInvoices.customerId);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.employeeId);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.saleType);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.status);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.subtotalPiasters);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.discountPiasters);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.taxPiasters);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.remainingPiasters);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.convertedFromQuotationId);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.reversalOf);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.serverCreatedAt);
+            await m.addColumn(localSalesInvoices, localSalesInvoices.syncSeq);
+
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.parentSetProductId);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.sourceBranchId);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.deliveredQtyThousandths);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.cancelledQtyThousandths);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.returnedQtyThousandths);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.discountPiasters);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.warrantyMonths);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.warrantyStartDate);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.warrantyEndDate);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.updatedAt);
+            await m.addColumn(localSalesInvoiceItems, localSalesInvoiceItems.syncSeq);
+
+            await m.addColumn(localStockMovements, localStockMovements.documentLineId);
+            await m.addColumn(localStockMovements, localStockMovements.movementType);
+            await m.addColumn(localStockMovements, localStockMovements.referenceType);
+            await m.addColumn(localStockMovements, localStockMovements.createdBy);
+            await m.addColumn(localStockMovements, localStockMovements.syncSeq);
+
+            await m.createAll();
           }
         },
       );
@@ -311,4 +461,20 @@ class Phase1Database extends _$Phase1Database {
           ..limit(50))
         .get();
   }
+}
+
+class OfflineSaleItemInput {
+  final String itemId;
+  final String productId;
+  final int qtyThousandths;
+  final int unitPricePiasters;
+
+  const OfflineSaleItemInput({
+    required this.itemId,
+    required this.productId,
+    required this.qtyThousandths,
+    required this.unitPricePiasters,
+  });
+
+  int get lineTotalPiasters => ((qtyThousandths * unitPricePiasters) / 1000).round();
 }

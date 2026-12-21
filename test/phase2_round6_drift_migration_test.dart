@@ -7,7 +7,7 @@ import 'package:shop_manager/data/local/phase1_db.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
-  test('Drift v1 -> v3 adds local security state and sync engine tables, no DPAPI blob',
+  test('Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob',
       () async {
     final dir = Directory.systemTemp.createTempSync('mkd2_drift_migration_');
     final file = File('${dir.path}/migration.db');
@@ -22,6 +22,39 @@ void main() {
         category TEXT NOT NULL DEFAULT 'عام',
         selling_price_piasters INTEGER NOT NULL,
         stock_qty_thousandths INTEGER NOT NULL DEFAULT 0
+      );
+    ''');
+    raw.execute('''
+      CREATE TABLE local_sales_invoices (
+        id TEXT NOT NULL PRIMARY KEY,
+        client_tx_uuid TEXT NOT NULL UNIQUE,
+        invoice_number TEXT NOT NULL UNIQUE,
+        branch_id TEXT NOT NULL,
+        total_piasters INTEGER NOT NULL,
+        paid_piasters INTEGER NOT NULL,
+        sync_status TEXT NOT NULL DEFAULT 'pending',
+        client_created_at INTEGER NOT NULL
+      );
+    ''');
+    raw.execute('''
+      CREATE TABLE local_sales_invoice_items (
+        id TEXT NOT NULL PRIMARY KEY,
+        invoice_id TEXT NOT NULL REFERENCES local_sales_invoices (id),
+        product_id TEXT NOT NULL,
+        qty_thousandths INTEGER NOT NULL,
+        unit_price_piasters INTEGER NOT NULL,
+        line_total_piasters INTEGER NOT NULL
+      );
+    ''');
+    raw.execute('''
+      CREATE TABLE local_stock_movements (
+        id TEXT NOT NULL PRIMARY KEY,
+        client_tx_uuid TEXT NOT NULL,
+        branch_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        delta_qty_thousandths INTEGER NOT NULL,
+        reference_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL
       );
     ''');
     raw.execute('''
@@ -47,8 +80,8 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     addTearDown(db.close);
 
-    // Opening runs onUpgrade(1 -> 3).
-    expect(db.schemaVersion, 3);
+    // Opening runs onUpgrade(1 -> 4).
+    expect(db.schemaVersion, 4);
 
     final products = await db.select(db.localProducts).get();
     expect(products.single.name, 'Product');
@@ -104,5 +137,32 @@ void main() {
     expect(outboxColumns, contains('committed_server_sync_seq'));
     expect(outboxColumns, contains('synced_applied_in_pull'));
     expect(outboxColumns, contains('goods_physically_moved'));
+
+    // v4: full Phase 2 local schema.
+    expect(db.allTables.length, greaterThanOrEqualTo(70));
+    final productColumns =
+        db.localProducts.$columns.map((column) => column.name).toList();
+    expect(productColumns, contains('brand'));
+    expect(productColumns, contains('is_set'));
+    expect(productColumns, contains('contractor_price_piasters'));
+
+    await db.into(db.localCustomers).insert(
+          LocalCustomersCompanion.insert(id: 'c1', name: const Value('Customer')),
+        );
+    await db.into(db.localQuotations).insert(
+          LocalQuotationsCompanion.insert(id: 'q1'),
+        );
+    await db.into(db.localSalesInvoiceLineSetComponentCosts).insert(
+          LocalSalesInvoiceLineSetComponentCostsCompanion.insert(
+            componentId: 'sc1',
+            allocatedSaleCostPiasters: const Value(4200),
+          ),
+        );
+    expect((await db.select(db.localCustomers).getSingle()).name, 'Customer');
+    expect(
+      (await db.select(db.localSalesInvoiceLineSetComponentCosts).getSingle())
+          .allocatedSaleCostPiasters,
+      4200,
+    );
   });
 }
