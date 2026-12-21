@@ -1,0 +1,419 @@
+# Phase 4 — One Complete Flow (progress)
+
+Scope (Shop_Manager_Prompt_v4.md §18.4): product -> stock -> sales invoice ->
+cashbox -> journal entry -> print, working offline.
+
+## Round 1 (this round)
+
+- **Checkout use case** `lib/features/sales/application/pos_checkout_service.dart`
+  - Atomic Drift transaction: stock guard (server qty + unconfirmed local
+    deltas) -> invoice + items -> stock movements + `local_stock_deltas` ->
+    cashbox shift/movement -> (Owner device only) journal entry/lines ->
+    `sync_sale` outbox event with `goods_physically_moved = true`.
+  - Totals: line rounding half-up, invoice discount, services total,
+    paid/remaining, change; overpayment returns change and only the total is
+    retained in the drawer.
+  - Overselling blocks the whole transaction.
+- **Standard sale journal** `AccountingJournalEngine.buildStandardSale`
+  (1101/1102, 1201, 4101, 2202, 2203/2204, 5101/1301; balanced check).
+- **POS UI** `lib/features/sales/presentation/pos_page.dart`
+  - Product search, cart +/- , discount/paid fields, payment method, checkout,
+    receipt dialog with thermal 80mm PDF print through the existing Arabic
+    generator (`Printing.layoutPdf`).
+  - Wired into the Sales section of the foundation shell when the local DB is
+    available.
+- **Sync appliers**: `products` and `sales_invoices` pull appliers; the table
+  gateway falls back to one bootstrap full pull on a base schema without
+  `sync_seq`.
+- **Tests** `test/phase4_pos_checkout_test.dart`: full flow, rollback on
+  oversell, partial payment AR, change, employee device (no journal), done
+  transport + plumber parties.
+
+## Round 2 (this round)
+
+- **Product add/edit UI (Owner online-only)**
+  - `lib/features/products/application/product_catalog_service.dart`:
+    `ProductCatalogService` validates the draft, rejects a duplicate local
+    `code`, and pushes changes through the online `rpc_upsert_product` RPC
+    (never writes the catalog offline). Transient server errors map to
+    `OfflineFailure`; constraint/validation errors to `ValidationFailure`.
+    On success the returned server row is mirrored into `local_products`
+    (and the Owner-only default purchase price into `local_product_costs`).
+  - `lib/features/products/presentation/products_page.dart`: searchable
+    catalog for every signed-in user; "منتج جديد"/edit open a full editor
+    dialog (code, name, category, unit, selling/contractor/purchase price,
+    brand, manufacturer, model, color, size, description, min stock, warranty,
+    Set/active switches). Save is disabled for employees and while offline,
+    with an Arabic banner explaining why.
+  - Wired into the Products section of the shell through
+    `FoundationController.remoteRpc` (`SupabaseRpcGateway` in `main.dart`).
+- **Customer picker**
+  - `lib/features/sales/presentation/customer_picker.dart`: searchable dialog
+    (name or phone) with a cash-customer option and a "عميل جديد" shortcut;
+    the POS screen now uses it instead of the long dropdown, and the receipt
+    prints the selected customer name.
+- **Tests**: `test/phase4_products_test.dart` (permission, offline, transient
+  error, duplicate code, RPC success + local mirror + costs, edit keeps id,
+  search) and `test/phase4_customer_picker_test.dart` (filter + selection,
+  cash option).
+
+## Round 3 (this round)
+
+- **Printer selection, margins and reprint marks**
+  - `lib/core/printing/print_preferences.dart`: `PrintPreferences`
+    (printer url/name, thermal margin in mm, last layout, per-invoice print
+    counters capped at the 200 most recent invoices) persisted as JSON by
+    `PrintPreferencesStore` in the app data directory (printer names are
+    workstation-local, never synced).
+  - `Phase1ArabicPdfGenerator.buildThermalReceiptPdf(marginMm:)` and a
+    red "إعادة طباعة - نسخة N" banner on thermal receipts and A4 headers
+    (`Phase1InvoiceDocumentData.reprintCopy`).
+  - POS print dialog: available printers from `Printing.listPrinters()` with
+    the saved/default selection, margin field for thermal layouts, original vs
+    reprint indicator; direct printing through `Printing.directPrintPdf` with a
+    fallback to the system dialog. `PosCheckoutResult.toPrintData` carries the
+    reprint index.
+- **Tests** `test/phase4_printing_test.dart`: preferences JSON round-trip,
+  margin clamping, copy numbering, counter trimming, store load/save and
+  corrupt-file fallback, and margin/reprint PDF differences.
+
+## Round 4 (this round)
+
+- **Sales returns on the POS** `lib/features/sales/application/pos_return_service.dart`
+  - Validates each line against sold - already returned quantities with
+    `evaluateSalesReturnPolicy` (impossible quantity and cross-branch-offline
+    rejected, >14 days only flagged).
+  - Atomic transaction: `sales_returns` + items, `+qty` stock movement and
+    local delta, returned-qty update on the invoice item, cash refund out of
+    the cashbox, invoice debt reduction, Owner journal (`buildSalesReturn`) and
+    `sync_sale_return` outbox event.
+- **Deposit / reservation** `lib/features/sales/application/pos_deposit_service.dart`
+  - `createDeposit`: reserves stock (`reserved_delta`, no physical movement),
+    creates a `deposit_reservation` invoice, books the deposit to `2201`, and
+    queues `sync_sale` with `goods_physically_moved = false`.
+  - `deliver`: releases reservation + moves goods, writes `deliveries` /
+    `delivery_items`, starts per-line warranty, posts deposit delivery
+    recognition, queues `sync_delivery`.
+  - `cancel`: releases the undelivered reservation, refunds the unearned
+    deposit (or keeps the excess as customer debt) via
+    `cancelDepositAfterPartialDelivery`, queues `sync_deposit_cancel`.
+  - `openDeposits` lists reservations that still have open quantities.
+- **POS screen** `lib/features/sales/presentation/pos_returns_deposits.dart`:
+  "حجز بعربون" (deposit from cart), "استرجاع" (invoice search -> per-line
+  return quantities -> refund method -> result summary) and "الحجوزات"
+  (open reservations with deliver / cancel-the-rest actions), wired into
+  `PosPage`.
+- **Tests** `test/phase4_returns_deposits_test.dart`: return refunds and
+  restocks, impossible quantity, 14-day flag, cross-branch offline rejection;
+  deposit reservation invariant, oversell block, delivery release/movement,
+  cancellation refund and reservation release.
+
+## Round 5 (this round)
+
+- **Product filters everywhere products are filtered**
+  - `lib/features/products/domain/product_filter.dart`: `ProductFilter`
+    (company/brand, supplier, category, model; null = all) with pure
+    `matches` and per-field builders.
+  - `lib/features/products/presentation/product_filter_bar.dart`: shared
+    dropdown row used by both screens; supplier is hidden where cost rows are
+    not available (employee PCs).
+  - `ProductCatalogService.search` applies the filters in SQL (supplier via
+    `local_product_costs.default_supplier_id`), plus `distinctBrands`,
+    `distinctCategories`, `distinctModels`, `suppliers` and `supplierByProduct`.
+  - POS catalog and the products page both show the filter bar; the POS
+    filters the loaded catalog in place (works offline).
+- **Return search**
+  - The return dialog now matches the invoice number **or** a customer's name
+    or phone (customer ids resolved from the local customers table), and the
+    invoice list shows the customer name.
+- **Tests**: filter combinations (brand/category/model/supplier and combined),
+  distinct option lists, supplier mapping, and `ProductFilter.matches`.
+
+## Round 6 (this round)
+
+- **Credit sales** `PosCheckoutService`
+  - `customer_credit` is now a real payment method: no cash retained, the
+    whole total stays as `1201` AR on the invoice, the customer's balance grows
+    by the unpaid total, and the sale requires a customer. Cash/card sales are
+    unchanged.
+- **Customer credit payment** `lib/features/sales/application/pos_credit_payment_service.dart`
+  - Records `sales_payments`, allocates to open invoices oldest-first
+    (`payment_allocations`, invoice remaining reduced), lowers the customer
+    balance (overpayment stays as customer credit), writes the cashbox inflow,
+    the Owner journal (`Dr cash / Cr 1201` with the customer party) and a
+    `sync_payment` outbox event.
+- **Plumber / driver services on the POS**
+  - Services dialog (plumber + commission, driver + delivery fee + transport
+    status) feeding `PosSaleServices` into checkout (already journaled as
+    `2202`/`2203`/`2204`), with the services total shown in the cart.
+- **POS UI** `pos_returns_deposits.dart` / `pos_services_and_payments.dart`:
+  "آجل (حساب العميل)" payment option, "خدمات" and "تحصيل" buttons.
+- **Invoice lookup + reprint** `lib/features/sales/presentation/pos_invoice_lookup.dart`
+  - Search by invoice number, customer name or phone; the picked invoice is
+    reprinted through the same print options (printer, margins, reprint mark).
+    Printing was refactored to work from `Phase1InvoiceDocumentData` so a past
+    invoice and a just-completed sale share the same pipeline.
+  - Invoice **cancellation/reversal** is not part of this round (it needs the
+    document-reversal accounting flow and a permission-aware action).
+- **Tests**: credit sale AR/balance/no-cash + customer requirement, payment
+  allocation oldest-first, overpayment credit, invalid amount/customer.
+
+## Round 7 (this round)
+
+- **Receipt identity fields**
+  - The POS resolves real names from the local mirrors instead of printing
+    ids: branch (`code - name` from `local_branches`), employee
+    (`full_name`/`username` from `local_user_profiles`) and the store name
+    from `local_invoice_settings` (branch-specific row first, then the
+    branch-less row).
+- **Customer balance on the invoice**
+  - `Phase1InvoiceDocumentData` gained `previousBalancePiasters` /
+    `currentBalancePiasters` with a `balanceLabels` rule: previous + current
+    when the invoice changed the balance, otherwise one "رصيد العميل" line.
+    Printed on A4/A5 (under customer/employee) and on thermal receipts.
+  - The POS captures the balance before checkout and shows the post-sale
+    balance (credit sales add the unpaid total); invoice reprints show the
+    customer's current balance.
+
+## Round 8 (this round)
+
+- **Invoice cancellation (reversal)** `lib/features/sales/application/pos_invoice_cancel_service.dart`
+  - Permission-gated (`Owner` or `can_cancel_invoice`); deposits are cancelled
+    from the reservations screen, already-reversed invoices and invoices with
+    returns are blocked.
+  - Posts a linked counter-document (`reversal_of`, negative mirrored totals),
+    returns stock (`+qty` movement and delta), refunds the cash taken (or
+    reverses the customer balance for credit sales), clears the original's
+    remaining and marks it `reversed`, mirrors the Owner journal
+    (`buildDocumentReversal`) and queues `sync_document_reversal`.
+  - The invoice lookup dialog now offers reprint or cancel; the POS asks for a
+    reason/refund method and shows the result. `can_cancel_invoice` is passed
+    from the session permissions.
+- **Tests** `test/phase4_invoice_cancel_test.dart`: full reversal (stock, cash,
+  mirrored journal, outbox), permission, double cancel, blocked with returns,
+  credit-sale balance reversal.
+- **Return search by item**: the return dialog now matches the search text
+  against product name/code too, so it lists every invoice containing that
+  item (combined with customer name/phone/invoice number), and each invoice
+  row shows a short item summary.
+
+## Round 9 (this round)
+
+- **Customers screen** (the `customers` section is no longer a placeholder)
+  - `lib/features/customers/application/customer_directory_service.dart`:
+    search by name/phone, create/edit (mirrored to the server with a
+    `sync_party` outbox event; edits never reset the balance), per-customer
+    invoices and payments.
+  - `lib/features/customers/presentation/customers_page.dart`: master-detail
+    list with balances, add/edit dialog (name, phone, address, credit limit,
+    notes, contractor), invoice and payment history, and a "تحصيل" action that
+    reuses the credit-payment dialog with the customer preselected.
+  - Wired into the shell for the customers section.
+- **Tests** `test/phase4_customers_test.dart`: save + outbox payload, edit
+  keeps balance, validation, search, history.
+- **Multi-condition invoice search**: shared `searchLocalInvoices` helper
+  (`invoice number`, `customer/phone`, `item`) combined with AND in both the
+  return dialog and the invoice lookup, each with separate fields and an item
+  search inside the selected invoice.
+
+## Round 10 (this round)
+
+- **Shared printing** `lib/features/sales/presentation/invoice_printing.dart`:
+  `ReceiptLayout`, the print-options dialog (printer, thermal margin,
+  reprint mark) and direct/system printing were extracted from the POS so any
+  screen prints identically. `printPaymentReceipt` prints the new thermal
+  collection receipt (`Phase1PaymentReceiptPdf`, reprint-counted).
+- **Shared invoice actions** `invoice_actions.dart`: printable document from a
+  stored invoice, print, and the cancel (reversal) confirmation flow;
+  `Phase1InvoiceDocumentData.documentTitle` allows "مرتجع مبيعات" documents.
+- **Customers screen**
+  - Tapping an invoice opens its details (items, totals, remaining) with
+    print / return / cancel actions (cancel needs `can_cancel_invoice`).
+  - Returns are listed per customer, open in a detail dialog and can be
+    printed (reusing the shared print options).
+  - After a collection the receipt can be printed, and the customer's returns
+    are part of the history.
+  - The return dialog accepts `initialInvoice` so it opens on the chosen
+    invoice.
+- **Tests**: customer returns history and the payment receipt PDF.
+
+## Round 11 (this round)
+
+- **Suppliers** (the second half of «العملاء والموردون»)
+  - `lib/features/suppliers/application/supplier_directory_service.dart`:
+    search by name/phone, create/edit with a `sync_party` outbox event
+    (`party_type: supplier`), opening balance only on create, payment history.
+  - `lib/features/suppliers/presentation/suppliers_page.dart`: master-detail
+    directory with balances («له» for credits), add/edit dialog and supplier
+    payments.
+  - `lib/features/parties/presentation/parties_page.dart`: the customers
+    section is now two tabs (العملاء / الموردون); the shell renders it.
+- **Tests** `test/phase4_suppliers_test.dart`: save + outbox payload, opening
+  balance and edit behavior, validation, search, payment history.
+
+## Round 12 (this round)
+
+- **Inventory screen** (the `inventory` section is no longer a placeholder)
+  - `lib/features/inventory/application/inventory_service.dart`:
+    branch stock read model (server quantity/reserved + unconfirmed local
+    deltas = effective quantity, sellable and below-min-stock flag; WAC read
+    only when requested), and counted adjustments (permission `can_inventory_ops`,
+    non-zero delta, required reason): adjustment document + item (+ Owner cost
+    row), stock movement and local delta, Owner difference journal (only when a
+    unit cost is known), and a `sync_inventory_adjustment` outbox event.
+  - `lib/features/inventory/presentation/inventory_page.dart`: searchable
+    stock list with reserved/min-stock info and a counted-adjustment dialog.
+  - Wired into the shell for the inventory section.
+- **Tests** `test/phase4_inventory_test.dart`: effective stock math and
+  min-stock flag, cost visibility, decrease/increase adjustments, document /
+  movement / outbox / journal rows, and the rejection cases.
+
+## Round 13 (this round)
+
+- **Purchases screen** (the `purchases` section is no longer a placeholder)
+  - `lib/features/purchases/application/purchase_service.dart`: received
+    purchase invoice - proportional invoice-discount allocation into net unit
+    costs (`allocatePurchaseDiscount`), net unit costs per line, stock-in
+    movement and local delta, cash out for the paid part, supplier payable for
+    the rest, Owner journal (`Dr 1301 / Cr cash + Cr 2101`) and a
+    `sync_purchase` outbox event; purchase list with number search.
+  - `lib/features/purchases/presentation/purchases_page.dart`: purchase list
+    and an entry dialog (supplier, product search, lines with quantity/cost,
+    discount, paid, payment method).
+  - Wired into the shell (`can_purchase` gates creation).
+- **Tests** `test/phase4_purchases_test.dart`: totals and discount allocation,
+  stock, cashbox, payable, journal, fully paid case, employee device, invalid
+  input, list search.
+
+## Round 14 (this round)
+
+- **Supplier payments and purchase history in the supplier screen**
+  - `lib/features/purchases/application/supplier_payment_service.dart`:
+    supplier payment allocated oldest-first against open purchases
+    (`total - paid - allocations`), `supplier_payments` +
+    `supplier_payment_allocations`, cashbox out, Owner journal
+    (`Dr 2101 / Cr cash`, supplier party) and a `sync_supplier_payment` event.
+  - Suppliers page shows the supplier's purchases (total, paid, open) and
+    payments, and has a "دفعة للمورد" action (`can_purchase`).
+- **Purchase invoice printing**
+  - Each purchase row prints through the shared print options
+    (`documentTitle: 'فاتورة مشتريات'`, supplier as the party, net unit costs
+    per line) with the real branch/employee names.
+- **Tests** `test/phase4_supplier_payment_test.dart`: oldest-first allocation,
+  overpayment, invalid amount/supplier.
+
+## Round 15 (this round)
+
+- **Payment receipt in every size**
+  - `buildPaymentReceiptA4Pdf` (A4/A5, compact metrics for A5) next to the
+    thermal receipt; the collection receipt now goes through the same print
+    options dialog as invoices (A4 / A5 / thermal 80 / thermal 58, printer,
+    margin, reprint mark).
+  - `invoice_printing.dart` was generalized around a `PdfBuilder`, so both
+    invoice-shaped documents and payment receipts share one dialog and
+    dispatcher.
+- **Tests**: payment receipt A4/A5 rendering (and A5 differs from A4).
+
+## Round 16 (this round)
+
+- **Receipt print button inside the payment dialog**: after a successful
+  collection the dialog itself shows «طباعة الوصل» (with the layout/printer
+  options), so it is available from both the POS and the customers screen;
+  the print preferences store is passed through `showCreditPaymentDialog`.
+- **Supplier balance is derived**: the supplier list and detail show
+  «المستحق» = open purchases (`total - paid - allocations`) next to the stored
+  balance, so purchases and supplier payments are reflected immediately
+  instead of a permanently zero balance.
+
+## Round 17 (this round)
+
+- **Supplier payment vouchers**: the payment receipt gained `title` /
+  `partyCaption` («وصل دفعة مورد» / «المورد»); the supplier screen shows a
+  «طباعة الوصل» action after a payment and a print icon on every payment row
+  (all four sizes, through the shared print options).
+- **Inventory filters**: the stock list now has the same full filter bar as the
+  other screens (company/brand, supplier, category, model); `InventoryService.stock`
+  applies them in SQL (supplier via `product_costs`), and supplier options come
+  from the local supplier table.
+- **Tests**: inventory filter combinations.
+
+## Round 18 (this round)
+
+- **Products screen stock is the real stock**: the list shows the effective
+  branch quantity (server branch stock + unconfirmed deltas, the same number as
+  the inventory screen) via `ProductCatalogService.effectiveStockFor`, instead
+  of the stale `products.stock_qty` column.
+- **Sets (الأطقم)**
+  - The product editor, when «طقم» is on, has a recipe section: search the
+    existing catalog, add components with a quantity per Set, remove lines.
+    The recipe is stored in `product_set_components`
+    (`saveSetComponents`/`setComponents`).
+  - `lib/features/inventory/application/set_conversion_service.dart`:
+    assemble (components -> Set) or disassemble (Set -> components) using the
+    Phase 2 block rules (`evaluateSetAssembly` / `evaluateSetDisassembly`) and
+    the C11 delta builder. Writes `set_conversions` + items, stock movements
+    and local deltas per product, and a `sync_set_conversion` outbox event.
+  - Inventory screen: «تحويل طقم» dialog (Set picker with its recipe preview,
+    direction, quantity).
+- **Tests**: effective stock per product, recipe save/replace, disassembly +
+    re-assembly stock math, missing recipe and short-component blocks.
+
+## Round 19 (this round)
+
+- **Assembly shortages list every short component**: the conversion service
+  compares the scaled recipe with the effective sellable stock and reports
+  "name: available X, required Y" per component instead of a generic message.
+- **Sale shortage hints at disassembling a Set**: `StockShortage` carries
+  `setHints` - the Sets that contain the sold product and currently have
+  stock - and the POS error message shows «يمكن تفكيك الطقم: ... (متاح N)».
+- **Tests**: detailed assembly shortage message and the stocked-set hint on a
+  blocked sale.
+
+## Round 20 (this round)
+
+- **Return after collection refunds the whole settled amount**: a customer
+  payment reduced the invoice `remaining` but never increased `paid`, and the
+  return refund is capped at `paid`. Payment allocations now also increase the
+  invoice's `paid_piasters`, keeping `paid + remaining = total`. Worked case:
+  660 goods - 30 discount, 600 paid at sale + 30 collected -> return refunds
+  630, not 600.
+- **Tests**: settled-invoice return scenario.
+
+## Round 21 (this round)
+
+- **Reports screen** (the `reports` section is no longer a placeholder)
+  - `lib/features/reports/application/daily_report_service.dart`: one-day,
+    one-branch summary from the local mirror - sales (count/total/paid/
+    remaining), deposits paid, reversals, returns (+cash refund), customer
+    collections, purchases (+paid), cashbox in/out and net cash, and the top
+    products by sales value.
+  - `reports_page.dart`: day picker, metric cards and the best-selling list.
+- **Tests** `test/phase4_reports_test.dart`: aggregation scoped to the branch
+  and day, top-product ordering, empty day.
+
+## Round 22 (this round)
+
+- **Customer credit is no longer lost on collection**: the stored balance is
+  reduced by the payment (never below an existing credit) and any unallocated
+  excess is kept as credit:
+  `balance - max(0, min(balance, amount)) - excess`. The customers list now
+  shows the open-invoice debt and the credit balance side by side instead of
+  hiding one behind the other.
+- **Tests**: an existing credit survives a fully allocated payment.
+
+## Validation
+
+- `flutter test --no-pub` -> `+333 ~2: All tests passed!`
+- `flutter analyze --no-pub` -> `No issues found!`
+
+(The idle-lock controller test was pinned to a fixed activity time; it was
+wall-clock dependent and failed after 10:11 UTC.)
+
+## Phase 4 status: COMPLETE
+
+Product add/edit (Owner online-only), customer picker, printer selection /
+margins / reprint marks, deposit-reservation and return flows, product filters
+and the return search are all implemented and tested. The remaining shell
+sections (inventory, purchases, customers, finance, reports, employees,
+settings) are the next feature areas.
+

@@ -1,0 +1,251 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:shop_manager/core/printing/phase1_arabic_print.dart';
+import 'package:shop_manager/core/printing/print_preferences.dart';
+
+void main() {
+  group('PrintPreferences', () {
+    test('JSON round-trip keeps printer, margins, layout and counts', () {
+      const preferences = PrintPreferences(
+        printerUrl: 'printer://XP-80',
+        printerName: 'XP-80',
+        marginMm: 5,
+        layoutId: 'thermal58',
+        printCounts: {'A-1': 2},
+      );
+      final restored = PrintPreferences.fromJson(preferences.toJson());
+      expect(restored.printerUrl, 'printer://XP-80');
+      expect(restored.printerName, 'XP-80');
+      expect(restored.marginMm, 5);
+      expect(restored.layoutId, 'thermal58');
+      expect(restored.printCounts['A-1'], 2);
+    });
+
+    test('margins are clamped when reading', () {
+      expect(
+        PrintPreferences.fromJson({'margin_mm': 50}).marginMm,
+        20,
+      );
+      expect(
+        PrintPreferences.fromJson({'margin_mm': -4}).marginMm,
+        0,
+      );
+    });
+
+    test('first print is the original, later prints are reprints', () {
+      const empty = PrintPreferences();
+      expect(empty.nextCopyNumber('INV-1'), 1);
+      expect(empty.nextReprintIndex('INV-1'), 0);
+
+      final once = empty.afterPrint('INV-1');
+      expect(once.nextCopyNumber('INV-1'), 2);
+      expect(once.nextReprintIndex('INV-1'), 1);
+
+      final twice = once.afterPrint('INV-1');
+      expect(twice.nextCopyNumber('INV-1'), 3);
+      expect(twice.printCounts['INV-1'], 2);
+    });
+
+    test('counters keep only the most recent invoices', () {
+      var preferences = const PrintPreferences();
+      for (var i = 0; i < PrintPreferences.maxTrackedInvoices + 5; i++) {
+        preferences = preferences.afterPrint('INV-$i');
+      }
+      expect(
+        preferences.printCounts.length,
+        PrintPreferences.maxTrackedInvoices,
+      );
+      expect(preferences.printCounts.containsKey('INV-0'), isFalse);
+      expect(
+        preferences.printCounts.containsKey(
+          'INV-${PrintPreferences.maxTrackedInvoices + 4}',
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('PrintPreferencesStore', () {
+    late Directory dir;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('phase4_print_prefs_');
+    });
+
+    tearDown(() => dir.delete(recursive: true));
+
+    test('missing file loads defaults and save persists', () async {
+      final store = PrintPreferencesStore(File('${dir.path}/print.json'));
+      expect((await store.load()).marginMm, 3);
+
+      await store.save(
+        const PrintPreferences(printerUrl: 'printer://a', marginMm: 7),
+      );
+      final loaded = await store.load();
+      expect(loaded.printerUrl, 'printer://a');
+      expect(loaded.marginMm, 7);
+    });
+
+    test('corrupt file loads defaults instead of throwing', () async {
+      final file = File('${dir.path}/print.json');
+      await file.writeAsString('{not json');
+      expect(
+        (await PrintPreferencesStore(file).load()).layoutId,
+        'thermal80',
+      );
+    });
+  });
+
+  group('Receipt PDF', () {
+    late Phase1ArabicPdfGenerator generator;
+    late Phase1InvoiceDocumentData invoice;
+
+    setUpAll(() async {
+      generator = Phase1ArabicPdfGenerator(
+        regularFont: pw.Font.ttf(
+          (await File('assets/fonts/NotoSansArabic-Regular.ttf')
+                  .readAsBytes())
+              .buffer
+              .asByteData(),
+        ),
+        boldFont: pw.Font.ttf(
+          (await File('assets/fonts/NotoSansArabic-Bold.ttf').readAsBytes())
+              .buffer
+              .asByteData(),
+        ),
+        fallbackFont: pw.Font.ttf(
+          (await File('assets/fonts/NotoSans-Regular.ttf').readAsBytes())
+              .buffer
+              .asByteData(),
+        ),
+      );
+      invoice = const Phase1InvoiceDocumentData(
+        storeName: 'مدير المتجر',
+        branchName: 'الفرع الرئيسي',
+        invoiceNumber: 'B1-W1-000001',
+        formattedDate: '2026-12-21 10:00',
+        customerName: 'عميل نقدي',
+        employeeName: 'موظف',
+        lines: [
+          Phase1InvoiceLine(
+            code: 'SW-001',
+            name: 'خلاط حوض',
+            quantity: 1,
+            unitPricePiasters: 10000,
+            lineTotalPiasters: 10000,
+          ),
+        ],
+        subtotalPiasters: 10000,
+        discountPiasters: 0,
+        totalPiasters: 10000,
+        paidPiasters: 10000,
+        remainingPiasters: 0,
+        warrantyMonths: 12,
+      );
+    });
+
+    test('reprint copies are marked', () {
+      expect(invoice.isReprint, isFalse);
+      const reprint = Phase1InvoiceDocumentData(
+        storeName: 'مدير المتجر',
+        branchName: 'B1',
+        invoiceNumber: 'B1-W1-000001',
+        formattedDate: '2026-12-21 10:00',
+        customerName: 'عميل نقدي',
+        employeeName: 'موظف',
+        lines: [],
+        subtotalPiasters: 0,
+        discountPiasters: 0,
+        totalPiasters: 0,
+        paidPiasters: 0,
+        remainingPiasters: 0,
+        warrantyMonths: 0,
+        reprintCopy: 1,
+      );
+      expect(reprint.isReprint, isTrue);
+      expect(reprint.copyNumber, 2);
+    });
+
+    test('A5 invoice uses the A5 page size and a compact layout', () async {
+      final a5 = await generator.buildA5InvoicePdf(invoice);
+      final a4 = await generator.buildA4InvoicePdf(invoice);
+      final text = latin1.decode(a5, allowInvalid: true);
+      // A5 is 419.53 x 595.28 points.
+      expect(text, matches(RegExp(r'MediaBox\s*\[\s*0\s+0\s+419')));
+      expect(a5, isNot(equals(a4)));
+    });
+
+    test('payment receipt renders and a reprint is marked', () async {
+      const data = Phase1PaymentReceiptData(
+        storeName: 'مدير المتجر',
+        branchName: 'الفرع الرئيسي',
+        receiptNumber: 'PAY-1',
+        formattedDate: '2026-12-21 10:00',
+        customerName: 'عميل',
+        employeeName: 'موظف',
+        amountPiasters: 5000,
+        allocatedPiasters: 3000,
+        balanceAfterPiasters: -2000,
+        paymentMethod: 'cash',
+      );
+      final original = await generator.buildPaymentReceiptPdf(data);
+      final reprint =
+          await generator.buildPaymentReceiptPdf(data.withReprintCopy(1));
+      expect(original.length, greaterThan(3000));
+      expect(original, isNot(equals(reprint)));
+
+      final a4 = await generator.buildPaymentReceiptA4Pdf(data);
+      final a5 = await generator.buildPaymentReceiptA4Pdf(
+        data,
+        pageFormat: PdfPageFormat.a5,
+      );
+      expect(a4.length, greaterThan(3000));
+      expect(a5.length, greaterThan(3000));
+      expect(a4, isNot(equals(a5)));
+    });
+
+    test('thermal margins change the rendered receipt', () async {
+      final narrow = await generator.buildThermalReceiptPdf(
+        invoice,
+        paperWidthMm: 80,
+        marginMm: 1,
+      );
+      final wide = await generator.buildThermalReceiptPdf(
+        invoice,
+        paperWidthMm: 80,
+        marginMm: 10,
+      );
+      expect(narrow, isNot(equals(wide)));
+    });
+
+    test('reprint receipt differs from the original', () async {      final original = await generator.buildThermalReceiptPdf(
+        invoice,
+        paperWidthMm: 80,
+      );
+      final reprint = await generator.buildThermalReceiptPdf(
+        Phase1InvoiceDocumentData(
+          storeName: invoice.storeName,
+          branchName: invoice.branchName,
+          invoiceNumber: invoice.invoiceNumber,
+          formattedDate: invoice.formattedDate,
+          customerName: invoice.customerName,
+          employeeName: invoice.employeeName,
+          lines: invoice.lines,
+          subtotalPiasters: invoice.subtotalPiasters,
+          discountPiasters: invoice.discountPiasters,
+          totalPiasters: invoice.totalPiasters,
+          paidPiasters: invoice.paidPiasters,
+          remainingPiasters: invoice.remainingPiasters,
+          warrantyMonths: invoice.warrantyMonths,
+          reprintCopy: 1,
+        ),
+        paperWidthMm: 80,
+      );
+      expect(original, isNot(equals(reprint)));
+    });
+  });
+}

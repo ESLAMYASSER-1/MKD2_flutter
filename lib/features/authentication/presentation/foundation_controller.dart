@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/printing/print_preferences.dart';
+import '../../../data/local/phase1_db.dart';
+import '../../../data/remote/remote_gateway.dart';
 import '../../../data/synchronization/sync_engine.dart';
 import '../../../domain/entities/branch.dart';
 import '../../../domain/repositories/branch_repository.dart';
@@ -20,6 +23,9 @@ class FoundationController extends ChangeNotifier {
   final BranchRepository? branchRepository;
   final BackupService? backupService;
   final File? localDatabaseFile;
+  final Phase1Database? localDatabase;
+  final RemoteRpcGateway? remoteRpc;
+  final PrintPreferencesStore? printPreferences;
   final List<String> syncTables;
   final String? startupError;
   final IdleLockPolicy idlePolicy;
@@ -41,6 +47,9 @@ class FoundationController extends ChangeNotifier {
     this.branchRepository,
     this.backupService,
     this.localDatabaseFile,
+    this.localDatabase,
+    this.remoteRpc,
+    this.printPreferences,
     this.syncTables = const [],
     this.startupError,
     this.idlePolicy = const IdleLockPolicy(),
@@ -52,6 +61,9 @@ class FoundationController extends ChangeNotifier {
         branchRepository = null,
         backupService = null,
         localDatabaseFile = null,
+        localDatabase = null,
+        remoteRpc = null,
+        printPreferences = null,
         syncTables = const [],
         idlePolicy = const IdleLockPolicy();
 

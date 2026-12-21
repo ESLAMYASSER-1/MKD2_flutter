@@ -188,6 +188,8 @@ void main() {
       final controller = FoundationController(auth: repo);
       await controller.signIn(email: 'e@example.test', password: 'x');
 
+      // Pin the idle anchor so the test does not depend on the wall clock.
+      controller.recordActivity(nowUtc: DateTime.utc(2026, 12, 21, 10));
       controller.refreshOfflineDecision(
         nowUtc: DateTime.utc(2026, 12, 21, 10, 11),
       );

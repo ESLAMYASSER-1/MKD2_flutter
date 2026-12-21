@@ -74,6 +74,20 @@ class SupabaseTableGateway implements RemoteTableGateway {
           .limit(limit);
       return rows.map(Map<String, Object?>.from).toList();
     } on PostgrestException catch (error) {
+      // Bootstrap fallback for a base schema that predates sync_seq columns:
+      // one full pull with synthetic, increasing sequence numbers. Later pulls
+      // return nothing (appliers are idempotent upserts).
+      if (error.code == '42703') {
+        try {
+          final rows = await client.from(table).select().limit(limit);
+          return [
+            for (var i = 0; i < rows.length; i++)
+              {...Map<String, Object?>.from(rows[i]), 'sync_seq': afterSyncSeq + i + 1},
+          ];
+        } on PostgrestException catch (fallbackError) {
+          throw mapPostgrestException(fallbackError);
+        }
+      }
       throw mapPostgrestException(error);
     } catch (error) {
       throw mapTransportException(error);

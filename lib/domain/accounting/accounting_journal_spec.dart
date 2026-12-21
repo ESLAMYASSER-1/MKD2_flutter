@@ -303,6 +303,106 @@ class AccountingJournalEngine {
     );
   }
 
+  /// Rule 1: standard same-branch sale journal (goods revenue, plumber payable,
+  /// per-row delivery fee, COGS).
+  ///
+  /// Pending delivery fee goes to `2204` for an immediate standard sale; a
+  /// deposit delivery uses [buildDepositDeliveryRecognitionEntry] instead.
+  JournalEntrySpec buildStandardSale({
+    required String branchId,
+    required int goodsNetPiasters,
+    required int paidCashPiasters,
+    required int paidElectronicPiasters,
+    required int remainingArPiasters,
+    required int cogsPiasters,
+    int deliveryFeePiasters = 0,
+    String transportStatus = 'done',
+    String? driverId,
+    int plumberCommissionPiasters = 0,
+    String? plumberId,
+  }) {
+    if (goodsNetPiasters < 0 ||
+        paidCashPiasters < 0 ||
+        paidElectronicPiasters < 0 ||
+        remainingArPiasters < 0 ||
+        cogsPiasters < 0 ||
+        deliveryFeePiasters < 0 ||
+        plumberCommissionPiasters < 0) {
+      throw ArgumentError('Sale journal amounts cannot be negative.');
+    }
+    if (transportStatus != 'none' &&
+        transportStatus != 'pending' &&
+        transportStatus != 'done') {
+      throw ArgumentError('Invalid transportStatus "$transportStatus".');
+    }
+    if (deliveryFeePiasters > 0 && transportStatus == 'none') {
+      throw ArgumentError(
+        'A delivery fee requires transportStatus pending or done (not none).',
+      );
+    }
+
+    final lines = <JournalLineSpec>[
+      if (paidCashPiasters > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.cashPhysical,
+          branchId: branchId,
+          debitPiasters: paidCashPiasters,
+        ),
+      if (paidElectronicPiasters > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.cashElectronic,
+          branchId: branchId,
+          debitPiasters: paidElectronicPiasters,
+        ),
+      if (remainingArPiasters > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.accountsReceivable,
+          branchId: branchId,
+          debitPiasters: remainingArPiasters,
+        ),
+      if (goodsNetPiasters > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.salesRevenue,
+          branchId: branchId,
+          creditPiasters: goodsNetPiasters,
+        ),
+      if (plumberCommissionPiasters > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.plumberPayable,
+          branchId: branchId,
+          creditPiasters: plumberCommissionPiasters,
+          partyId: plumberId,
+        ),
+      if (deliveryFeePiasters > 0)
+        JournalLineSpec(
+          accountCode: transportStatus == 'done'
+              ? AccountCodes.deliveryPayable
+              : AccountCodes.deliveryFeesHeld,
+          branchId: branchId,
+          creditPiasters: deliveryFeePiasters,
+          partyId: driverId,
+          partyType: 'driver',
+        ),
+      if (cogsPiasters > 0) ...[
+        JournalLineSpec(
+          accountCode: AccountCodes.cogs,
+          branchId: branchId,
+          debitPiasters: cogsPiasters,
+        ),
+        JournalLineSpec(
+          accountCode: AccountCodes.inventory,
+          branchId: branchId,
+          creditPiasters: cogsPiasters,
+        ),
+      ],
+    ];
+    final entry = JournalEntrySpec(description: 'فاتورة مبيعات', lines: lines);
+    if (!entry.isBalanced) {
+      throw StateError('Standard sale journal is not balanced.');
+    }
+    return entry;
+  }
+
   /// Rules 2, 3, 9 & Part 4 #10: Plumber installed/not-installed commission (customer deduction
   /// vs store-absorbed 6105 with mandatory reason), pending/done delivery fee, and receiving branch WAC recalc.
   SalesReturnResult buildSalesReturn({

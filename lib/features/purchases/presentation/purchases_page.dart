@@ -1,0 +1,598 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/errors/failures.dart';
+import '../../../core/printing/phase1_arabic_print.dart';
+import '../../../core/printing/print_preferences.dart';
+import '../../../data/local/phase1_db.dart';
+import '../../sales/presentation/invoice_printing.dart';
+import '../application/purchase_service.dart';
+
+/// Purchase invoices from suppliers with stock-in and cash/AP settlement.
+class PurchasesPage extends StatefulWidget {
+  const PurchasesPage({
+    super.key,
+    required this.db,
+    required this.branchId,
+    required this.employeeId,
+    required this.isOwnerDevice,
+    this.canPurchase = false,
+    this.printPreferences,
+  });
+
+  final Phase1Database db;
+  final String branchId;
+  final String employeeId;
+  final bool isOwnerDevice;
+  final bool canPurchase;
+  final PrintPreferencesStore? printPreferences;
+
+  @override
+  State<PurchasesPage> createState() => _PurchasesPageState();
+}
+
+class _PurchasesPageState extends State<PurchasesPage> {
+  final _search = TextEditingController();
+  late final PurchaseService _service = PurchaseService(db: widget.db);
+  List<LocalPurchase> _purchases = const [];
+  Map<String, String> _supplierNames = const {};
+  String? _branchLabel;
+  String? _employeeLabel;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _loadIdentityLabels();
+  }
+
+  Future<void> _loadIdentityLabels() async {
+    final branch = await (widget.db.select(widget.db.localBranches)
+          ..where((t) => t.id.equals(widget.branchId)))
+        .getSingleOrNull();
+    final profile = await (widget.db.select(widget.db.localUserProfiles)
+          ..where((t) => t.id.equals(widget.employeeId)))
+        .getSingleOrNull();
+    if (!mounted) return;
+    setState(() {
+      _branchLabel = branch == null ? null : '${branch.code} - ${branch.name}';
+      _employeeLabel = profile?.fullName ?? profile?.username;
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final rows = await _service.purchases(query: _search.text);
+    final suppliers = await widget.db.select(widget.db.localSuppliers).get();
+    if (!mounted) return;
+    setState(() {
+      _purchases = rows;
+      _supplierNames = {
+        for (final supplier in suppliers)
+          supplier.id: supplier.name ?? supplier.id,
+      };
+      _loading = false;
+    });
+  }
+
+  Future<void> _create() async {
+    final saved = await showDialog<PurchaseResult>(
+      context: context,
+      builder: (_) => _PurchaseEditorDialog(
+        db: widget.db,
+        branchId: widget.branchId,
+        employeeId: widget.employeeId,
+        isOwnerDevice: widget.isOwnerDevice,
+      ),
+    );
+    if (saved == null || !mounted) return;
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'تم حفظ فاتورة الشراء ${saved.purchaseNumber} • '
+          'الإجمالي ${formatEgp(saved.totalPiasters)}',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _print(LocalPurchase purchase) async {
+    final items = await (widget.db.select(widget.db.localPurchaseItems)
+          ..where((t) => t.purchaseId.equals(purchase.id)))
+        .get();
+    final products = await widget.db.select(widget.db.localProducts).get();
+    final productById = {for (final product in products) product.id: product};
+    final supplierName = purchase.supplierId == null
+        ? 'بدون مورد'
+        : (_supplierNames[purchase.supplierId] ?? purchase.supplierId!);
+    if (!mounted) return;
+    await showInvoicePrintOptions(
+      context,
+      invoiceNumber: purchase.purchaseNumber ?? purchase.id,
+      preferencesStore: widget.printPreferences,
+      buildDocument: (reprintCopy) => Phase1InvoiceDocumentData(
+        storeName: 'مدير المتجر',
+        branchName: _branchLabel ?? widget.branchId,
+        invoiceNumber: purchase.purchaseNumber ?? purchase.id,
+        formattedDate:
+            purchase.clientCreatedAt?.toString().split('.').first ?? '',
+        customerName: supplierName,
+        employeeName: _employeeLabel ?? widget.employeeId,
+        lines: [
+          for (final item in items)
+            Phase1InvoiceLine(
+              code: item.productId == null
+                  ? ''
+                  : (productById[item.productId]?.code ?? item.productId!),
+              name: item.productId == null
+                  ? ''
+                  : (productById[item.productId]?.name ?? item.productId!),
+              quantity: item.quantityThousandths / 1000,
+              unitPricePiasters: item.netUnitCostPiasters,
+              lineTotalPiasters: item.lineTotalPiasters,
+            ),
+        ],
+        subtotalPiasters: purchase.subtotalPiasters,
+        discountPiasters: purchase.discountPiasters,
+        totalPiasters: purchase.totalPiasters,
+        paidPiasters: purchase.paidPiasters,
+        remainingPiasters: purchase.totalPiasters - purchase.paidPiasters,
+        warrantyMonths: 0,
+        reprintCopy: reprintCopy,
+        documentTitle: 'فاتورة مشتريات',
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => _load(),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'بحث برقم فاتورة الشراء',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton.icon(
+                onPressed: widget.canPurchase ? _create : null,
+                icon: const Icon(Icons.add_shopping_cart),
+                label: const Text('فاتورة شراء'),
+              ),
+            ],
+          ),
+        ),
+        if (!widget.canPurchase)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'عرض فقط: إنشاء فواتير الشراء يتطلب صلاحية المشتريات.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _purchases.isEmpty
+                  ? const Center(child: Text('لا توجد فواتير شراء.'))
+                  : ListView.separated(
+                      itemCount: _purchases.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final purchase = _purchases[index];
+                        final supplier = purchase.supplierId == null
+                            ? 'بدون مورد'
+                            : (_supplierNames[purchase.supplierId] ??
+                                purchase.supplierId!);
+                        return ListTile(
+                          leading: const Icon(Icons.local_shipping_outlined),
+                          title: Text(purchase.purchaseNumber ?? purchase.id),
+                          subtitle: Text(
+                            '$supplier • '
+                            '${purchase.clientCreatedAt?.toString().split('.').first ?? ''}',
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(formatEgp(purchase.totalPiasters)),
+                                  Text(
+                                    'مدفوع ${formatEgp(purchase.paidPiasters)}',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                              IconButton(
+                                tooltip: 'طباعة',
+                                icon: const Icon(Icons.print_outlined),
+                                onPressed: () => _print(purchase),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LineDraft {
+  final String productId;
+  final String productName;
+  final TextEditingController quantity;
+  final TextEditingController cost;
+
+  _LineDraft({
+    required this.productId,
+    required this.productName,
+    String quantity = '1',
+    String cost = '0',
+  })  : quantity = TextEditingController(text: quantity),
+        cost = TextEditingController(text: cost);
+
+  void dispose() {
+    quantity.dispose();
+    cost.dispose();
+  }
+}
+
+class _PurchaseEditorDialog extends StatefulWidget {
+  const _PurchaseEditorDialog({
+    required this.db,
+    required this.branchId,
+    required this.employeeId,
+    required this.isOwnerDevice,
+  });
+
+  final Phase1Database db;
+  final String branchId;
+  final String employeeId;
+  final bool isOwnerDevice;
+
+  @override
+  State<_PurchaseEditorDialog> createState() => _PurchaseEditorDialogState();
+}
+
+class _PurchaseEditorDialogState extends State<_PurchaseEditorDialog> {
+  late final PurchaseService _service = PurchaseService(db: widget.db);
+  final _productSearch = TextEditingController();
+  final _discount = TextEditingController();
+  final _paid = TextEditingController();
+  List<LocalProduct> _products = const [];
+  List<LocalSupplier> _suppliers = const [];
+  final List<_LineDraft> _lines = [];
+  String? _supplierId;
+  String _method = 'cash';
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOptions();
+  }
+
+  @override
+  void dispose() {
+    _productSearch.dispose();
+    _discount.dispose();
+    _paid.dispose();
+    for (final line in _lines) {
+      line.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadOptions() async {
+    final products = await widget.db.select(widget.db.localProducts).get();
+    final suppliers = await widget.db.select(widget.db.localSuppliers).get();
+    if (!mounted) return;
+    setState(() {
+      _products = products;
+      _suppliers = suppliers;
+    });
+  }
+
+  int get _subtotal {
+    var sum = 0;
+    for (final line in _lines) {
+      final qty = ((double.tryParse(line.quantity.text.trim()) ?? 0) * 1000).round();
+      final cost = ((double.tryParse(line.cost.text.trim()) ?? 0) * 100).round();
+      sum += (qty * cost + 500) ~/ 1000;
+    }
+    return sum;
+  }
+
+  int get _discountPiasters =>
+      ((double.tryParse(_discount.text.trim()) ?? 0) * 100).round();
+
+  int get _total {
+    final after = _subtotal - _discountPiasters;
+    return after < 0 ? 0 : after;
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await _service.createPurchase(
+        PurchaseRequest(
+          purchaseId: const Uuid().v4(),
+          clientTxUuid: const Uuid().v4(),
+          purchaseNumber: 'PUR-${DateTime.now().millisecondsSinceEpoch}',
+          branchId: widget.branchId,
+          employeeId: widget.employeeId,
+          supplierId: _supplierId,
+          lines: [
+            for (final line in _lines)
+              PurchaseLineInput(
+                productId: line.productId,
+                productName: line.productName,
+                quantityThousandths:
+                    ((double.tryParse(line.quantity.text.trim()) ?? 0) * 1000)
+                        .round(),
+                unitCostPiasters:
+                    ((double.tryParse(line.cost.text.trim()) ?? 0) * 100)
+                        .round(),
+              ),
+          ],
+          discountPiasters: _discountPiasters,
+          paidPiasters:
+              ((double.tryParse(_paid.text.trim()) ?? 0) * 100).round(),
+          paymentMethod: _method,
+          clientCreatedAt: DateTime.now().toUtc(),
+          isOwnerDevice: widget.isOwnerDevice,
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(result);
+    } on Failure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _productSearch.text.trim();
+    final matches = query.isEmpty
+        ? const <LocalProduct>[]
+        : _products
+            .where((p) => p.name.contains(query) || p.code.contains(query))
+            .take(6)
+            .toList();
+    return AlertDialog(
+      title: const Text('فاتورة شراء'),
+      content: SizedBox(
+        width: 680,
+        height: 520,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String?>(
+              initialValue: _supplierId,
+              decoration: const InputDecoration(
+                labelText: 'المورد',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('بدون مورد'),
+                ),
+                for (final supplier in _suppliers)
+                  DropdownMenuItem<String?>(
+                    value: supplier.id,
+                    child: Text(supplier.name ?? supplier.id),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _supplierId = value),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _productSearch,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'أضف صنفاً (بحث بالاسم أو الكود)',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (matches.isNotEmpty)
+              Container(
+                constraints: const BoxConstraints(maxHeight: 130),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final product in matches)
+                      ListTile(
+                        dense: true,
+                        title: Text(product.name),
+                        subtitle: Text(product.code),
+                        onTap: () => setState(() {
+                          _lines.add(
+                            _LineDraft(
+                              productId: product.id,
+                              productName: product.name,
+                              cost: (product.sellingPricePiasters / 100)
+                                  .toStringAsFixed(2),
+                            ),
+                          );
+                          _productSearch.clear();
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _lines.isEmpty
+                  ? const Center(child: Text('لا توجد أصناف بعد.'))
+                  : ListView(
+                      children: [
+                        for (var i = 0; i < _lines.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: Text(_lines[i].productName),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 90,
+                                  child: TextField(
+                                    controller: _lines[i].quantity,
+                                    keyboardType: const TextInputType
+                                        .numberWithOptions(decimal: true),
+                                    decoration: const InputDecoration(
+                                      labelText: 'الكمية',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 120,
+                                  child: TextField(
+                                    controller: _lines[i].cost,
+                                    keyboardType: const TextInputType
+                                        .numberWithOptions(decimal: true),
+                                    decoration: const InputDecoration(
+                                      labelText: 'سعر الشراء',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () => setState(() {
+                                    _lines.removeAt(i).dispose();
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _discount,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'خصم (جنيه)',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _paid,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'المدفوع للمورد (جنيه)',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _method,
+                    decoration: const InputDecoration(
+                      labelText: 'طريقة الدفع',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'cash', child: Text('نقدي')),
+                      DropdownMenuItem(value: 'card', child: Text('بطاقة')),
+                      DropdownMenuItem(
+                          value: 'instapay', child: Text('إنستاباي')),
+                      DropdownMenuItem(
+                          value: 'mobile_wallet', child: Text('محفظة')),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _method = value ?? 'cash'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'الإجمالي: ${formatEgp(_total)}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: _busy || _lines.isEmpty ? null : _save,
+          child: _busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}

@@ -4,8 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/mkd_theme.dart';
 import '../../features/authentication/domain/app_session.dart';
+import '../../features/authentication/domain/permission_set.dart';
 import '../../features/authentication/presentation/foundation_controller.dart';
 import '../../features/authentication/presentation/lock_screen.dart';
+import '../../features/parties/presentation/parties_page.dart';
+import '../../features/inventory/presentation/inventory_page.dart';
+import '../../features/products/presentation/products_page.dart';
+import '../../features/purchases/presentation/purchases_page.dart';
+import '../../features/reports/presentation/reports_page.dart';
+import '../../features/sales/application/pos_cart_controller.dart';
+import '../../features/sales/presentation/pos_page.dart';
 import 'routing/app_routes.dart';
 
 /// Phase 3 foundation shell: sign-in, branch/permission context, navigation
@@ -25,6 +33,8 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _backupPassphrase = TextEditingController();
+  // Kept by the shell so the POS cart survives section switches.
+  final _posCart = PosCartController();
   Timer? _idleTimer;
   AppSection _section = AppSection.dashboard;
 
@@ -242,7 +252,89 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                 )
               : effective == AppSection.dashboard
                   ? _buildDashboard(context)
-                  : _PlaceholderSection(route: selected),
+                  : effective == AppSection.sales &&
+                          _controller.localDatabase != null
+                      ? PosPage(
+                          db: _controller.localDatabase!,
+                          branchId:
+                              _controller.branchContext?.selected?.id ??
+                                  session.branchId ??
+                                  'B1',
+                          employeeId: session.userId,
+                          isOwnerDevice: session.isOwner,
+                          cart: _posCart,
+                          printPreferences: _controller.printPreferences,
+                          canCancelInvoice: session.permissions
+                              .can(PermissionFlag.canCancelInvoice),
+                        )
+                      : effective == AppSection.products &&
+                              _controller.localDatabase != null
+                          ? ProductsPage(
+                              db: _controller.localDatabase!,
+                              isOwner: session.isOwner,
+                              rpc: _controller.remoteRpc,
+                              branchId: _controller
+                                      .branchContext?.selected?.id ??
+                                  session.branchId ??
+                                  'B1',
+                            )
+                          : effective == AppSection.customers &&
+                                  _controller.localDatabase != null
+                              ? PartiesPage(
+                                  db: _controller.localDatabase!,
+                                  branchId: _controller
+                                          .branchContext?.selected?.id ??
+                                      session.branchId ??
+                                      'B1',
+                                  employeeId: session.userId,
+                                  isOwnerDevice: session.isOwner,
+                                  canCancelInvoice: session.permissions
+                                      .can(PermissionFlag.canCancelInvoice),
+                                  canPurchase: session.permissions
+                                      .can(PermissionFlag.canPurchase),
+                                  printPreferences:
+                                      _controller.printPreferences,
+                                )
+                              : effective == AppSection.inventory &&
+                                      _controller.localDatabase != null
+                                  ? InventoryPage(
+                                      db: _controller.localDatabase!,
+                                      branchId: _controller
+                                              .branchContext?.selected?.id ??
+                                          session.branchId ??
+                                          'B1',
+                                      employeeId: session.userId,
+                                      isOwnerDevice: session.isOwner,
+                                      canInventoryOps: session.permissions
+                                          .can(PermissionFlag.canInventoryOps),
+                                    )
+                                  : effective == AppSection.purchases &&
+                                          _controller.localDatabase != null
+                                      ? PurchasesPage(
+                                          db: _controller.localDatabase!,
+                                          branchId: _controller
+                                                  .branchContext?.selected?.id ??
+                                              session.branchId ??
+                                              'B1',
+                                          employeeId: session.userId,
+                                          isOwnerDevice: session.isOwner,
+                                          canPurchase: session.permissions
+                                              .can(PermissionFlag.canPurchase),
+                                          printPreferences:
+                                              _controller.printPreferences,
+                                        )
+                                      : effective == AppSection.reports &&
+                                              _controller.localDatabase != null
+                                          ? ReportsPage(
+                                              db: _controller.localDatabase!,
+                                              branchId: _controller
+                                                      .branchContext
+                                                      ?.selected
+                                                      ?.id ??
+                                                  session.branchId ??
+                                                  'B1',
+                                            )
+                                          : _PlaceholderSection(route: selected),
         ),
       ],
     );
@@ -312,6 +404,13 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
             ),
           ],
         ),
+        if (_controller.error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _controller.error!,
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ],
         if (session != null && session.isOwner && _controller.canBackup) ...[
           const SizedBox(height: 20),
           _InfoCard(

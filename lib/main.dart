@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/mkd_app.dart';
 import 'core/config/supabase_config.dart';
+import 'core/printing/print_preferences.dart';
 import 'data/local/local_database_bootstrap.dart';
 import 'data/local/local_db_key_file.dart';
 import 'data/local/local_security_state_store.dart';
@@ -74,6 +75,11 @@ Future<void> main() async {
               Directory(p.join(appDataDirectory.path, 'backups_second_location')),
         ),
         localDatabaseFile: File(p.join(appDataDirectory.path, 'mkd2_local.db')),
+        localDatabase: database,
+        remoteRpc: SupabaseRpcGateway(client),
+        printPreferences: PrintPreferencesStore(
+          File(p.join(appDataDirectory.path, 'print_preferences.json')),
+        ),
         sync: SyncEngine(
           db: database,
           transport: SupabaseSyncTransport(
@@ -82,7 +88,7 @@ Future<void> main() async {
           ),
           appliers: foundationPullAppliers(database),
         ),
-        syncTables: const ['sales_invoices'],
+        syncTables: const ['products', 'branch_stock', 'sales_invoices'],
       ),
     ),
   );
