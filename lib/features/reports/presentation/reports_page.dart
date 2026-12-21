@@ -2,16 +2,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../data/local/phase1_db.dart';
-import '../application/daily_report_service.dart';
+import '../application/period_report_service.dart';
 
-/// Owner daily report for one branch: sales, returns, collections, purchases,
-/// cash and the best-selling products.
+const Map<String, String> _cashMethodLabels = {
+  'cash': 'نقدي',
+  'bank_transfer': 'تحويل بنكي',
+  'instapay': 'إنستاباي',
+  'mobile_wallet': 'محفظة إلكترونية',
+  'card': 'بطاقة',
+  'electronic': 'إلكتروني',
+};
+
+/// Owner range report for one branch: sales, returns, collections, purchases,
+/// expenses, cash, profit proxy, best sellers, slow movers, debts and branches.
 class ReportsPage extends StatefulWidget {
-  const ReportsPage({
-    super.key,
-    required this.db,
-    required this.branchId,
-  });
+  const ReportsPage({super.key, required this.db, required this.branchId});
 
   final Phase1Database db;
   final String branchId;
@@ -21,8 +26,9 @@ class ReportsPage extends StatefulWidget {
 }
 
 class _ReportsPageState extends State<ReportsPage> {
-  late DateTime _day = DateTime.now();
-  DailyReport? _report;
+  late DateTime _from = DateTime.now();
+  late DateTime _to = DateTime.now();
+  PeriodReport? _report;
   bool _loading = true;
 
   @override
@@ -32,10 +38,8 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   Future<void> _load() async {
-    final report = await DailyReportService(widget.db).build(
-      branchId: widget.branchId,
-      day: _day,
-    );
+    final report = await PeriodReportService(widget.db)
+        .build(branchId: widget.branchId, from: _from, to: _to);
     if (!mounted) return;
     setState(() {
       _report = report;
@@ -43,16 +47,22 @@ class _ReportsPageState extends State<ReportsPage> {
     });
   }
 
-  Future<void> _pickDay() async {
+  Future<void> _pickDate({required bool isFrom}) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _day,
+      initialDate: isFrom ? _from : _to,
       firstDate: DateTime(2024),
       lastDate: DateTime.now().add(const Duration(days: 1)),
     );
     if (picked == null) return;
     setState(() {
-      _day = picked;
+      if (isFrom) {
+        _from = picked;
+        if (_to.isBefore(_from)) _to = _from;
+      } else {
+        _to = picked;
+        if (_to.isBefore(_from)) _from = _to;
+      }
       _loading = true;
     });
     await _load();
@@ -62,8 +72,6 @@ class _ReportsPageState extends State<ReportsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final report = _report;
-    final dayLabel =
-        '${_day.year}-${_day.month.toString().padLeft(2, '0')}-${_day.day.toString().padLeft(2, '0')}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -72,15 +80,21 @@ class _ReportsPageState extends State<ReportsPage> {
           child: Row(
             children: [
               OutlinedButton.icon(
-                onPressed: _pickDay,
-                icon: const Icon(Icons.calendar_today_outlined),
-                label: Text('التقرير اليومي: $dayLabel'),
+                onPressed: () => _pickDate(isFrom: true),
+                icon: const Icon(Icons.event_outlined),
+                label: Text('من: ${_dayLabel(_from)}'),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => _pickDate(isFrom: false),
+                icon: const Icon(Icons.event_available_outlined),
+                label: Text('إلى: ${_dayLabel(_to)}'),
+              ),
+              const SizedBox(width: 8),
               IconButton(
                 tooltip: 'تحديث',
                 icon: const Icon(Icons.refresh),
-                onPressed: _load,
+                onPressed: _loading ? null : _load,
               ),
             ],
           ),
@@ -118,16 +132,22 @@ class _ReportsPageState extends State<ReportsPage> {
                         ),
                         _card(
                           context,
-                          'عربون الحجوزات',
-                          formatEgp(report.depositPaidPiasters),
-                          'مبالغ محصلة لحجوزات',
-                        ),
-                        _card(
-                          context,
                           'المشتريات',
                           formatEgp(report.purchasesTotalPiasters),
                           '${report.purchasesCount} فاتورة • '
                               'مدفوع ${formatEgp(report.purchasesPaidPiasters)}',
+                        ),
+                        _card(
+                          context,
+                          'المصروفات',
+                          formatEgp(report.expensesTotalPiasters),
+                          'مصروفات تشغيلية مسجلة',
+                        ),
+                        _card(
+                          context,
+                          'عربون الحجوزات',
+                          formatEgp(report.depositPaidPiasters),
+                          'مبالغ محصلة لحجوزات',
                         ),
                         _card(
                           context,
@@ -137,6 +157,23 @@ class _ReportsPageState extends State<ReportsPage> {
                               'خارج ${formatEgp(report.cashOutPiasters)}',
                           danger: report.netCashPiasters < 0,
                         ),
+                        if (report.hasCostData) ...[
+                          _card(
+                            context,
+                            'الربح الإجمالي',
+                            formatEgp(report.grossProfitPiasters),
+                            'مبيعات − مرتجعات − تكلفة مبيعات '
+                                '${formatEgp(report.cogsPiasters)}',
+                            danger: report.grossProfitPiasters < 0,
+                          ),
+                          _card(
+                            context,
+                            'صافي تقديري',
+                            formatEgp(report.netProfitProxyPiasters),
+                            'بعد المصروفات التشغيلية',
+                            danger: report.netProfitProxyPiasters < 0,
+                          ),
+                        ],
                         _card(
                           context,
                           'إلغاءات الفواتير',
@@ -145,12 +182,87 @@ class _ReportsPageState extends State<ReportsPage> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        _card(
+                          context,
+                          'مديونية العملاء',
+                          formatEgp(report.customerDebtTotalPiasters),
+                          'أرصدة العملاء المدينة',
+                        ),
+                        _card(
+                          context,
+                          'مستحقات الموردين',
+                          formatEgp(report.supplierDebtTotalPiasters),
+                          'أرصدة الموردين الدائنة',
+                        ),
+                        _card(
+                          context,
+                          'قيمة المخزون',
+                          formatEgp(report.inventoryValuePiasters),
+                          'كمية الفرع × متوسط التكلفة',
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 20),
-                    Text('أكثر الأصناف مبيعاً', style: theme.textTheme.titleMedium),
+                    Text('توزيع النقدية', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    if (report.cashNetByMethod.isEmpty)
+                      const Text('لا حركات نقدية في الفترة.')
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final entry in report.cashNetByMethod.entries)
+                            Chip(
+                              label: Text(
+                                '${_cashMethodLabels[entry.key] ?? entry.key}: '
+                                '${formatEgp(entry.value)}',
+                              ),
+                            ),
+                        ],
+                      ),
+                    const SizedBox(height: 20),
+                    Text('مقارنة الفروع', style: theme.textTheme.titleMedium),
+                    if (report.branchComparison.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Text('لا مبيعات في الفترة.'),
+                      )
+                    else
+                      Card(
+                        margin: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            for (final branch in report.branchComparison)
+                              ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.storefront_outlined),
+                                title: Text(branch.branchName),
+                                subtitle: Text('${branch.salesCount} فاتورة'),
+                                trailing: Text(
+                                  formatEgp(branch.salesTotalPiasters),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'أكثر الأصناف مبيعاً',
+                      style: theme.textTheme.titleMedium,
+                    ),
                     if (report.topProducts.isEmpty)
                       const Padding(
                         padding: EdgeInsets.all(8),
-                        child: Text('لا مبيعات في هذا اليوم.'),
+                        child: Text('لا مبيعات في الفترة.'),
                       )
                     else
                       for (final line in report.topProducts)
@@ -164,12 +276,37 @@ class _ReportsPageState extends State<ReportsPage> {
                           ),
                           trailing: Text(formatEgp(line.totalPiasters)),
                         ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'أصناف راكدة (لها مخزون بلا مبيعات)',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    if (report.slowMovers.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Text('كل الأصناف المخزنة تحركت في الفترة.'),
+                      )
+                    else
+                      for (final line in report.slowMovers)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.hourglass_empty),
+                          title: Text(line.productName),
+                          trailing: Text(
+                            '${line.quantityThousandths / 1000} بالمخزن',
+                          ),
+                        ),
                   ],
                 ),
         ),
       ],
     );
   }
+
+  static String _dayLabel(DateTime day) =>
+      '${day.year}-${day.month.toString().padLeft(2, '0')}-'
+      '${day.day.toString().padLeft(2, '0')}';
 
   Widget _card(
     BuildContext context,

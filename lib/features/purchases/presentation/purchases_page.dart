@@ -6,6 +6,7 @@ import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../sales/presentation/invoice_printing.dart';
+import '../application/purchase_return_service.dart';
 import '../application/purchase_service.dart';
 
 /// Purchase invoices from suppliers with stock-in and cash/AP settlement.
@@ -99,6 +100,30 @@ class _PurchasesPageState extends State<PurchasesPage> {
         content: Text(
           'تم حفظ فاتورة الشراء ${saved.purchaseNumber} • '
           'الإجمالي ${formatEgp(saved.totalPiasters)}',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _returnPurchase(LocalPurchase purchase) async {
+    final result = await showDialog<PurchaseReturnResult>(
+      context: context,
+      builder: (_) => _PurchaseReturnDialog(
+        db: widget.db,
+        branchId: widget.branchId,
+        employeeId: widget.employeeId,
+        isOwnerDevice: widget.isOwnerDevice,
+        purchase: purchase,
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'تم حفظ المرتجع ${result.returnNumber} • '
+          'الإجمالي ${formatEgp(result.totalPiasters)}',
         ),
       ),
     );
@@ -224,6 +249,13 @@ class _PurchasesPageState extends State<PurchasesPage> {
                                     style: theme.textTheme.bodySmall,
                                   ),
                                 ],
+                              ),
+                              IconButton(
+                                tooltip: 'مرتجع شراء',
+                                icon: const Icon(Icons.assignment_return_outlined),
+                                onPressed: widget.canPurchase
+                                    ? () => _returnPurchase(purchase)
+                                    : null,
                               ),
                               IconButton(
                                 tooltip: 'طباعة',
@@ -596,3 +628,267 @@ class _PurchaseEditorDialogState extends State<_PurchaseEditorDialog> {
     );
   }
 }
+
+class _PurchaseReturnDialog extends StatefulWidget {
+  const _PurchaseReturnDialog({
+    required this.db,
+    required this.branchId,
+    required this.employeeId,
+    required this.isOwnerDevice,
+    required this.purchase,
+  });
+
+  final Phase1Database db;
+  final String branchId;
+  final String employeeId;
+  final bool isOwnerDevice;
+  final LocalPurchase purchase;
+
+  @override
+  State<_PurchaseReturnDialog> createState() => _PurchaseReturnDialogState();
+}
+
+class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
+  late final PurchaseReturnService _service =
+      PurchaseReturnService(db: widget.db);
+  final _reason = TextEditingController();
+  final Map<String, TextEditingController> _quantities = {};
+  List<LocalPurchaseItem> _items = const [];
+  Map<String, LocalProduct> _products = const {};
+  bool _refundCash = false;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final items = await (widget.db.select(widget.db.localPurchaseItems)
+          ..where((t) => t.purchaseId.equals(widget.purchase.id)))
+        .get();
+    final products = await widget.db.select(widget.db.localProducts).get();
+    if (!mounted) return;
+    setState(() {
+      _items = items
+          .where((item) =>
+              item.quantityThousandths > item.returnedQtyThousandths)
+          .toList();
+      _products = {for (final product in products) product.id: product};
+      for (final item in _items) {
+        _quantities[item.id] = TextEditingController(text: '0');
+      }
+      _loading = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    for (final controller in _quantities.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  int _qtyOf(LocalPurchaseItem item) =>
+      ((double.tryParse(_quantities[item.id]?.text.trim() ?? '') ?? 0) * 1000)
+          .round();
+
+  int _unitCostOf(LocalPurchaseItem item) =>
+      item.netUnitCostPiasters > 0
+          ? item.netUnitCostPiasters
+          : item.unitCostPiasters;
+
+  int get _total {
+    var sum = 0;
+    for (final item in _items) {
+      final qty = _qtyOf(item);
+      if (qty <= 0) continue;
+      sum += (qty * _unitCostOf(item) + 500) ~/ 1000;
+    }
+    return sum;
+  }
+
+  Future<void> _save() async {
+    final lines = <PurchaseReturnLineInput>[];
+    for (final item in _items) {
+      final qty = _qtyOf(item);
+      if (qty <= 0) continue;
+      final remaining = item.quantityThousandths - item.returnedQtyThousandths;
+      if (qty > remaining) {
+        setState(() => _error =
+            'الكمية المرتجعة أكبر من المتاح لـ ${_products[item.productId]?.name ?? item.productId}');
+        return;
+      }
+      lines.add(
+        PurchaseReturnLineInput(
+          purchaseItemId: item.id,
+          quantityThousandths: qty,
+        ),
+      );
+    }
+    if (lines.isEmpty) {
+      setState(() => _error = 'أدخل كمية لصنف واحد على الأقل.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await _service.createReturn(
+        PurchaseReturnRequest(
+          returnId: const Uuid().v4(),
+          clientTxUuid: const Uuid().v4(),
+          returnNumber: 'PRET-${DateTime.now().millisecondsSinceEpoch}',
+          originalPurchaseId: widget.purchase.id,
+          branchId: widget.branchId,
+          employeeId: widget.employeeId,
+          lines: lines,
+          refundCash: _refundCash,
+          reason: _reason.text.trim(),
+          clientCreatedAt: DateTime.now().toUtc(),
+          isOwnerDevice: widget.isOwnerDevice,
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(result);
+    } on Failure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text('مرتجع مشتريات ${widget.purchase.purchaseNumber ?? ''}'),
+      content: SizedBox(
+        width: 640,
+        height: 460,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_items.isEmpty)
+                    const Text('كل أصناف الفاتورة مرتجعة بالفعل.')
+                  else
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final item in _items)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text(
+                                      _products[item.productId]?.name ??
+                                          item.productId ??
+                                          '',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text(
+                                      'مشتري ${item.quantityThousandths / 1000} • '
+                                      'مرتجع ${item.returnedQtyThousandths / 1000}',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  SizedBox(
+                                    width: 100,
+                                    child: TextField(
+                                      controller: _quantities[item.id],
+                                      keyboardType: const TextInputType
+                                          .numberWithOptions(decimal: true),
+                                      onChanged: (_) => setState(() {}),
+                                      decoration: const InputDecoration(
+                                        labelText: 'الكمية',
+                                        isDense: true,
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<bool>(
+                          initialValue: _refundCash,
+                          decoration: const InputDecoration(
+                            labelText: 'طريقة التسوية',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: false,
+                              child: Text('خصم من حساب المورد'),
+                            ),
+                            DropdownMenuItem(
+                              value: true,
+                              child: Text('استرداد نقدي من الخزينة'),
+                            ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _refundCash = value ?? false),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _reason,
+                          decoration: const InputDecoration(
+                            labelText: 'سبب الإرجاع',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'الإجمالي: ${formatEgp(_total)}',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (_error != null)
+                    Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: _busy || _loading ? null : _save,
+          child: const Text('حفظ المرتجع'),
+        ),
+      ],
+    );
+  }
+}
+

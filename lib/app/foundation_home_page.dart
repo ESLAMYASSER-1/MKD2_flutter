@@ -7,6 +7,8 @@ import '../../features/authentication/domain/app_session.dart';
 import '../../features/authentication/domain/permission_set.dart';
 import '../../features/authentication/presentation/foundation_controller.dart';
 import '../../features/authentication/presentation/lock_screen.dart';
+import '../../features/employees/presentation/employees_page.dart';
+import '../../features/notifications/presentation/notifications_panel.dart';
 import '../../features/parties/presentation/parties_page.dart';
 import '../../features/inventory/presentation/inventory_page.dart';
 import '../../features/products/presentation/products_page.dart';
@@ -14,6 +16,8 @@ import '../../features/purchases/presentation/purchases_page.dart';
 import '../../features/reports/presentation/reports_page.dart';
 import '../../features/sales/application/pos_cart_controller.dart';
 import '../../features/sales/presentation/pos_page.dart';
+import '../../features/settings/presentation/settings_page.dart';
+import '../../features/treasury/presentation/treasury_page.dart';
 import 'routing/app_routes.dart';
 
 /// Phase 3 foundation shell: sign-in, branch/permission context, navigation
@@ -323,6 +327,27 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                                           printPreferences:
                                               _controller.printPreferences,
                                         )
+                                      : effective == AppSection.finance &&
+                                              _controller.localDatabase != null
+                                          ? TreasuryPage(
+                                              db: _controller.localDatabase!,
+                                              branchId: _controller
+                                                      .branchContext
+                                                      ?.selected
+                                                      ?.id ??
+                                                  session.branchId ??
+                                                  'B1',
+                                              employeeId: session.userId,
+                                              isOwnerDevice: session.isOwner,
+                                              canExpense: session.permissions
+                                                  .can(PermissionFlag.canExpense),
+                                              canTransferCashbox:
+                                                  session.permissions.can(
+                                                      PermissionFlag
+                                                          .canTransferCashbox),
+                                              canPayout: session.permissions
+                                                  .can(PermissionFlag.canPayout),
+                                            )
                                       : effective == AppSection.reports &&
                                               _controller.localDatabase != null
                                           ? ReportsPage(
@@ -334,7 +359,36 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                                                   session.branchId ??
                                                   'B1',
                                             )
-                                          : _PlaceholderSection(route: selected),
+                                          : effective == AppSection.employees &&
+                                                  _controller.localDatabase !=
+                                                      null
+                                              ? EmployeesPage(
+                                                  db: _controller
+                                                      .localDatabase!,
+                                                  currentUserId: session.userId,
+                                                  isOwnerDevice:
+                                                      session.isOwner,
+                                                )
+                                              : effective == AppSection.settings &&
+                                                      _controller.localDatabase !=
+                                                          null
+                                                  ? SettingsPage(
+                                                      db: _controller
+                                                          .localDatabase!,
+                                                      branchId: _controller
+                                                              .branchContext
+                                                              ?.selected
+                                                              ?.id ??
+                                                          session.branchId ??
+                                                          'B1',
+                                                      employeeId:
+                                                          session.userId,
+                                                      isOwner:
+                                                          session.isOwner,
+                                                    )
+                                                  : _PlaceholderSection(
+                                                      route: selected,
+                                                    ),
         ),
       ],
     );
@@ -458,6 +512,15 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                 ],
               ],
             ),
+          ),
+        ],
+        if (_controller.localDatabase != null) ...[
+          const SizedBox(height: 20),
+          NotificationsPanel(
+            db: _controller.localDatabase!,
+            branchId: branch?.id ?? session?.branchId ?? 'B1',
+            ownerView: session?.isOwner ?? false,
+            databaseFile: _controller.localDatabaseFile,
           ),
         ],
       ],

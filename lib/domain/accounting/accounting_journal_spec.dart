@@ -25,6 +25,36 @@ class AccountCodes {
   static const inventoryShrinkageDiff = '5201';
   static const absorbedPlumberCommission = '6105';
   static const shiftOverShort = '6201';
+
+  // Operating expense accounts (Phase 2 §2.7): configured categories map to
+  // 6101-6109. The treasury screen stores no account per category, so the
+  // mapping is derived from the category name with 6104 as the safe default.
+  static const operatingExpenseRent = '6101';
+  static const operatingExpenseSalaries = '6102';
+  static const operatingExpenseUtilities = '6103';
+  static const operatingExpenseOther = '6104';
+}
+
+/// Maps an expense category name to its 61xx expense account.
+///
+/// Confidential payroll categories always post to 6102; otherwise the known
+/// Arabic/English keywords pick rent / utilities, and everything else falls to
+/// 6104 (transport, maintenance & other).
+String expenseAccountForCategory(
+  String? categoryName, {
+  bool confidentialToOwner = false,
+}) {
+  if (confidentialToOwner) return AccountCodes.operatingExpenseSalaries;
+  final name = (categoryName ?? '').toLowerCase();
+  bool has(List<String> words) => words.any(name.contains);
+  if (has(['إيجار', 'ايجار', 'rent'])) return AccountCodes.operatingExpenseRent;
+  if (has(['مرتب', 'رواتب', 'راتب', 'salary', 'salaries', 'أجر', 'اجر'])) {
+    return AccountCodes.operatingExpenseSalaries;
+  }
+  if (has(['كهرب', 'مياه', 'مرافق', 'utility', 'electric', 'water'])) {
+    return AccountCodes.operatingExpenseUtilities;
+  }
+  return AccountCodes.operatingExpenseOther;
 }
 
 enum KeptCommissionBearer { customerDeduction, storeExpense }
@@ -1329,6 +1359,197 @@ class AccountingJournalEngine {
                   lines[i].qtyThousandths,
         ),
     ];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Treasury documents (§2.7): expenses, owner cash-outs, payouts, variances.
+  // ---------------------------------------------------------------------------
+
+  static void _requirePositiveAmount(int amount, String label) {
+    if (amount <= 0) {
+      throw ArgumentError('$label requires a positive amount.');
+    }
+  }
+
+  /// Operating expense: `Dr 61xx / Cr 1101 or 1102`.
+  JournalEntrySpec buildExpenseEntry({
+    required String branchId,
+    required String expenseAccountCode,
+    required int amountPiasters,
+    String cashAccountCode = AccountCodes.cashPhysical,
+    String? categoryId,
+  }) {
+    _requirePositiveAmount(amountPiasters, 'Expense');
+    if (!expenseAccountCode.startsWith('61') &&
+        expenseAccountCode != AccountCodes.shiftOverShort) {
+      throw ArgumentError('Expense must post to a 61xx account.');
+    }
+    return JournalEntrySpec(
+      description: 'مصروف تشغيلي',
+      lines: [
+        JournalLineSpec(
+          accountCode: expenseAccountCode,
+          branchId: branchId,
+          debitPiasters: amountPiasters,
+        ),
+        JournalLineSpec(
+          accountCode: cashAccountCode,
+          branchId: branchId,
+          creditPiasters: amountPiasters,
+        ),
+      ],
+    );
+  }
+
+  /// Owner drawing: `Dr 3201 / Cr 1101 or 1102` (never an operating expense).
+  JournalEntrySpec buildOwnerWithdrawalEntry({
+    required String branchId,
+    required int amountPiasters,
+    String cashAccountCode = AccountCodes.cashPhysical,
+    String? ownerId,
+  }) {
+    _requirePositiveAmount(amountPiasters, 'Owner withdrawal');
+    return JournalEntrySpec(
+      description: 'مسحوبات مالك',
+      lines: [
+        JournalLineSpec(
+          accountCode: AccountCodes.ownerWithdrawals,
+          branchId: branchId,
+          debitPiasters: amountPiasters,
+        ),
+        JournalLineSpec(
+          accountCode: cashAccountCode,
+          branchId: branchId,
+          creditPiasters: amountPiasters,
+        ),
+      ],
+    );
+  }
+
+  /// Shop repays the owner from the drawer:
+  /// `Dr 3102 / Cr 1101 or 1102` (separate from 3201).
+  JournalEntrySpec buildOwnerReimbursementEntry({
+    required String branchId,
+    required int amountPiasters,
+    String cashAccountCode = AccountCodes.cashPhysical,
+    String? ownerId,
+  }) {
+    _requirePositiveAmount(amountPiasters, 'Owner reimbursement');
+    return JournalEntrySpec(
+      description: 'رد مبالغ للمالك من الخزينة',
+      lines: [
+        JournalLineSpec(
+          accountCode: AccountCodes.ownerCurrentAccount,
+          branchId: branchId,
+          debitPiasters: amountPiasters,
+        ),
+        JournalLineSpec(
+          accountCode: cashAccountCode,
+          branchId: branchId,
+          creditPiasters: amountPiasters,
+        ),
+      ],
+    );
+  }
+
+  /// Plumber commission payout: `Dr 2202 / Cr 1101 or 1102`.
+  JournalEntrySpec buildPlumberPayoutEntry({
+    required String branchId,
+    required String plumberId,
+    required int amountPiasters,
+    String cashAccountCode = AccountCodes.cashPhysical,
+  }) {
+    _requirePositiveAmount(amountPiasters, 'Plumber payout');
+    return JournalEntrySpec(
+      description: 'صرف مستحقات سباك',
+      lines: [
+        JournalLineSpec(
+          accountCode: AccountCodes.plumberPayable,
+          branchId: branchId,
+          debitPiasters: amountPiasters,
+          partyType: 'plumber',
+          partyId: plumberId,
+        ),
+        JournalLineSpec(
+          accountCode: cashAccountCode,
+          branchId: branchId,
+          creditPiasters: amountPiasters,
+        ),
+      ],
+    );
+  }
+
+  /// Driver delivery-fee payout: `Dr 2203 / Cr 1101 or 1102`.
+  JournalEntrySpec buildDriverPayoutEntry({
+    required String branchId,
+    required String driverId,
+    required int amountPiasters,
+    String cashAccountCode = AccountCodes.cashPhysical,
+  }) {
+    _requirePositiveAmount(amountPiasters, 'Driver payout');
+    return JournalEntrySpec(
+      description: 'صرف أجرة نقل لسائق',
+      lines: [
+        JournalLineSpec(
+          accountCode: AccountCodes.deliveryPayable,
+          branchId: branchId,
+          debitPiasters: amountPiasters,
+          partyType: 'driver',
+          partyId: driverId,
+        ),
+        JournalLineSpec(
+          accountCode: cashAccountCode,
+          branchId: branchId,
+          creditPiasters: amountPiasters,
+        ),
+      ],
+    );
+  }
+
+  /// Shift close physical cash variance (`counted - expected`).
+  ///
+  /// Shortage (`difference < 0`): `Dr 6201 / Cr 1101`.
+  /// Overage (`difference > 0`): `Dr 1101 / Cr 6201`.
+  JournalEntrySpec buildShiftVarianceEntry({
+    required String branchId,
+    required int differencePiasters,
+    String cashAccountCode = AccountCodes.cashPhysical,
+  }) {
+    if (differencePiasters == 0) {
+      throw ArgumentError('Shift variance requires a non-zero difference.');
+    }
+    final amount = differencePiasters.abs();
+    final shortage = differencePiasters < 0;
+    return JournalEntrySpec(
+      description: shortage
+          ? 'عجز جرد الصندوق عند إغلاق الوردية'
+          : 'زيادة جرد الصندوق عند إغلاق الوردية',
+      lines: [
+        if (shortage) ...[
+          JournalLineSpec(
+            accountCode: AccountCodes.shiftOverShort,
+            branchId: branchId,
+            debitPiasters: amount,
+          ),
+          JournalLineSpec(
+            accountCode: cashAccountCode,
+            branchId: branchId,
+            creditPiasters: amount,
+          ),
+        ] else ...[
+          JournalLineSpec(
+            accountCode: cashAccountCode,
+            branchId: branchId,
+            debitPiasters: amount,
+          ),
+          JournalLineSpec(
+            accountCode: AccountCodes.shiftOverShort,
+            branchId: branchId,
+            creditPiasters: amount,
+          ),
+        ],
+      ],
+    );
   }
 }
 

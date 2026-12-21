@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/printing/phase1_arabic_print.dart';
+import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
@@ -299,7 +300,7 @@ class PosCheckoutService {
     );
 
     final ledger = LocalStockDeltaLedger(db);
-    final shiftId = request.shiftId ?? newId();
+    late String shiftId;
     final entryId = newId();
 
     await db.transaction(() async {
@@ -365,17 +366,15 @@ class PosCheckoutService {
         throw StockShortageException(shortages);
       }
 
-      // 2) Shift (open a zero-cash shift when the caller has none).
-      if (request.shiftId == null) {
-        await db.into(db.localCashboxShifts).insert(
-              LocalCashboxShiftsCompanion.insert(
-                id: shiftId,
-                branchId: Value(request.branchId),
-                openedBy: Value(request.employeeId),
-                openedAt: Value(request.clientCreatedAt.toUtc()),
-              ),
-            );
-      }
+      // 2) Attach to the branch's open shift (open a zero-cash one if none),
+      //    so POS sales feed the same drawer the treasury screen counts.
+      shiftId = (await LocalCashboxShiftResolver(db, newId: newId).resolveOrOpen(
+        branchId: request.branchId,
+        employeeId: request.employeeId,
+        at: request.clientCreatedAt,
+        shiftId: request.shiftId,
+      ))
+          .id;
 
       // 3) Invoice + items.
       await db.into(db.localSalesInvoices).insert(

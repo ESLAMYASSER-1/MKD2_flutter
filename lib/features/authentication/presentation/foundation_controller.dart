@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/printing/print_preferences.dart';
+import '../../../data/local/local_security_state_store.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../data/remote/remote_gateway.dart';
 import '../../../data/synchronization/sync_engine.dart';
@@ -182,6 +183,14 @@ class FoundationController extends ChangeNotifier {
       );
       _backupSummary =
           'تم إنشاء النسخة: ${result.manifest.fileName} (${result.manifest.sizeBytes} بايت)';
+      final database = localDatabase;
+      if (database != null) {
+        final store = DriftSecurityStateStore(database);
+        final state = await store.load();
+        await store.save(
+          state.copyWith(lastBackupAt: DateTime.now().toUtc()),
+        );
+      }
     });
   }
 

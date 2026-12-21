@@ -401,9 +401,230 @@ cashbox -> journal entry -> print, working offline.
   hiding one behind the other.
 - **Tests**: an existing credit survives a fully allocated payment.
 
+## Round 23 (this round)
+
+- **Treasury screen** (`lib/features/treasury/...`; the `finance` section is no
+  longer a placeholder)
+  - `TreasuryService`:
+    - Shifts: one open shift per branch, open with opening cash, close with a
+      physical cash count. Expected cash = opening + non-confidential cash flow
+      - the opaque owner cash-out total; closing stores expected/counted/
+      difference, electronic totals per method and the goods/services collected
+      split (C13 proportional split of each sale payment), and posts the `6201`
+      variance entry on the Owner device.
+    - Expenses (`can_expense`): category confidentiality (Owner-only rows),
+      `61xx` account from the category name (`expenseAccountForCategory`,
+      default `6104`), cashbox movement, Owner journal mirror and
+      `sync_expense`.
+    - Internal `1101 <-> 1102` transfers (`can_transfer_cashbox`, balanced
+      entry, `sync_cashbox_transfer`).
+    - Plumber / driver payouts (`can_payout`): `2202`/`2203` with the party,
+      party balance reduced, `sync_plumber_driver_payout`.
+    - Owner withdrawals and reimbursements (Owner only): `3201`/`3102`,
+      opaque owner cash-out updated for cash, `sync_owner_withdrawal` /
+      `sync_owner_reimbursement`.
+    - Every treasury document requires an open shift and writes its document
+      row, cashbox movement, journal mirror and outbox event in one
+      transaction.
+  - `TreasuryPage` wired into the shell: shift tab (live drawer summary,
+    statement, shift history), expenses, transfers, payouts and an Owner-only
+    tab with proper dialog lifecycle.
+  - Employee reads hide owner cash-outs and confidential expenses even when
+    the local mirror still has the rows.
+- **Accounting templates**: `buildExpenseEntry`,
+  `buildOwnerWithdrawalEntry`, `buildOwnerReimbursementEntry`,
+  `buildPlumberPayoutEntry`, `buildDriverPayoutEntry`,
+  `buildShiftVarianceEntry`, plus the `6101-6104` constants and
+  `expenseAccountForCategory`.
+- **Tests**: `test/phase4_treasury_test.dart` (shift merge guard, close
+  variance both ways, expense permission/confidentiality/shift, transfer,
+  owner cash-outs, payouts, goods/services split, employee visibility, account
+  mapping) and `test/phase4_treasury_page_test.dart` (renders every tab and
+  opens a shift from the UI).
+- **Deferred to the next treasury round**: document reversals, branch-to-branch
+  cash transfers, expense category management, shift merging UI and vault
+  printing.
+
+## Round 24 (this round)
+
+- **Treasury document reversals** `TreasuryService.reverseDocument`
+  - Reverses posted expenses, cashbox transfers, plumber/driver payouts and
+    Owner withdrawals/reimbursements: the original is marked `reversed`
+    (by/at/reason), its cashbox movements are mirrored (`<type>_reversal`,
+    opposite direction, attached to the open shift), party balances are
+    restored on payout reversal, and the Owner journal is mirrored from the
+    stored original entry (rebuilt from the document when the device has no
+    journal rows).
+  - Owner cash-out reversals reduce the opaque
+    `owner_cashout_total_piasters`; the shift summary nets the owner buckets so
+    a reversed withdrawal reads `0` again.
+  - One `sync_document_reversal` outbox event per reversal (`p_document_type`,
+    `p_original_document_id`, `p_reversal_document_id`, `p_reason`).
+  - Gates: `can_expense`, `can_transfer_cashbox`, `can_payout`, Owner-only for
+    owner documents (confidential expense reversal is Owner-only); the reason
+    is required and a double reversal is blocked.
+- **Treasury UI**: undo action on every posted row (expense, transfer, payout,
+  owner), a `معكوس` status, and a confirmation dialog that requires the reason.
+- **Tests**: expense reversal restores cash and mirrors the `6101/1101` entry
+  (+ idempotency and reason), owner withdrawal reversal resets the opaque total
+  and mirrors `3201`, payout reversal restores the plumber balance, transfer
+  reversal mirrors both legs (net zero), permission blocks.
+
+## Round 25 (this round)
+
+- **One cashbox shift for the whole branch**
+  `lib/data/local/local_cashbox_shift_resolver.dart`
+  - POS checkout, deposits/deliveries/cancellations, returns, credit
+    payments, invoice cancellation, purchases and supplier payments now attach
+    to the branch's existing open shift instead of opening a new shift per
+    operation (a zero-cash shift is still opened automatically when none
+    exists, so the POS keeps working before the treasury is opened). Explicit
+    `shiftId`s are honored.
+  - This makes the treasury drawer summary, expected cash and shift close
+    cover every document of the branch instead of one fragment per operation.
+- **Tests** `test/phase4_cashbox_shift_integration_test.dart`: resolver reuse
+  per branch (and isolation across branches), two POS sales on one shift, and
+  POS + purchase attaching to a treasury-opened shift with the expected cash
+  summary.
+
+## Round 26 (this round)
+
+- **Purchase returns** `lib/features/purchases/application/purchase_return_service.dart`
+  - Validates the returned quantity against `purchase_items.returned_qty` and the
+    branch's effective sellable stock (cumulative per product), then in one
+    transaction writes `purchase_returns` + items, out stock movements and
+    negative local deltas, updates the returned quantity, reduces the supplier
+    balance (or refunds cash into the open shift), mirrors the Owner journal
+    via `buildPurchaseReturn` (including `5102` variance) and queues
+    `sync_purchase_return`.
+  - UI: a return action on every purchase row with a per-line quantity dialog,
+    settlement choice (supplier account / cash refund) and reason.
+- **Tests** `test/phase5_purchase_returns_test.dart`: AP reduction + journal,
+  cash refund into the shift, purchased-quantity cap, stock cap, employee
+  device without journal.
+
+## Round 27 (this round)
+
+- **Branch stock transfers** `lib/features/inventory/application/branch_transfer_service.dart`
+  - Dispatch validates source != destination and the source branch's sellable
+    stock, stores the transfer (`in_transit`), items and (Owner) item costs,
+    writes out movements + negative deltas, posts the `1302` dispatch journal
+    and queues `sync_branch_transfer` (dispatch).
+  - Receive is addressed to one branch, writes destination movements + deltas,
+    marks the transfer received exactly once, posts the receive journal and
+    queues the receive event.
+  - UI in the inventory screen: dispatch dialog (destination branch, product
+    search, quantities) and a transfers dialog with receive actions.
+- **Tests** `test/phase5_branch_transfers_test.dart`: dispatch, receive once,
+  same-branch and oversell blocks, employee device, filtered listing.
+
+## Round 28 (this round)
+
+- **Quotations** `lib/features/sales/application/quotation_service.dart`
+  - Create validates and stores a priced offer (no stock movement) + one
+    `sync_quotation` outbox event; search by quote number/customer/walk-in;
+    cancel an open offer.
+  - Conversion re-prices at the CURRENT local catalog prices (contractor price
+    when requested), goes through `PosCheckoutService` so invoice/stock/outbox
+    stay atomic, then marks the quotation converted and back-links the invoice.
+  - UI: quotations page opened from the POS with list/search, create and
+    convert dialogs.
+- **Tests** `test/phase5_quotations_test.dart`: totals/validation, search,
+  current-price conversion (quoted price differs), contractor pricing,
+  oversell leaves the offer open, partial payment requires a customer,
+  converted offers cannot be converted or cancelled again.
+
+## Round 29 (this round)
+
+- **Period report** `lib/features/reports/application/period_report_service.dart`
+  - Date-range branch report: sales, returns, collections, purchases,
+    expenses, deposits, cancellations, cash in/out and per-method net, COGS
+    and gross/net profit proxy when Owner cost data exists, top products, slow
+    movers, customer/supplier debt totals, inventory value and branch
+    comparison.
+  - The reports screen now has from/to date pickers, all metric cards, cash
+    distribution chips, branch comparison, best sellers and slow movers.
+- **Tests** `test/phase5_reports_test.dart`: full aggregation for one day
+  (range filtering, debts, COGS/profit, cash by method, slow movers, branch
+  comparison) and a two-day range.
+
+## Round 30 (this round)
+
+- **In-app notifications** `lib/features/notifications/...`
+  - `NotificationService` scans the local mirror and returns severity-sorted
+    alerts: negative stock (critical), products under their minimum stock,
+    failed sync outbox rows (critical) or pending ones (info), database size at
+    the 70% alert / hard limit, overdue installments (remaining amount summed
+    for the branch) and overdue backups (Owner-only, from
+    `local_security_state.last_backup_at`).
+  - `NotificationsPanel` on the dashboard lists the alerts with a refresh
+    action and reads the encrypted database file size.
+  - A successful backup now records `lastBackupAt`, so the backup alert clears
+    after the next backup.
+- **Tests** `test/phase5_notifications_test.dart`: healthy database, low vs
+  negative stock, failed vs pending sync, database size warning/critical,
+  branch-scoped overdue installments, Owner-only backup alert.
+
+## Round 31 (this round)
+
+- **Employees section** (no longer a placeholder)
+  - `EmployeeDirectoryService`: search across the mirrored profiles, permission
+    states, Owner-only updates of the 10 permission flags / branch / active
+    flag with one `sync_user_profile` outbox event, and the workstation-local
+    idle-lock PIN (PBKDF2 hash via `PinCredential`, never queued).
+  - `EmployeesPage`: searchable directory with role/branch/permission counts,
+    an editor dialog with permission switches (Owner row read-only), branch,
+    active flag and PIN set/clear.
+- **Tests** `test/phase5_employees_test.dart`: search, permission update +
+  outbox payload, non-Owner rejection, self-deactivation block, PIN
+  hash/verify/clear, permission state mirror, unknown employee.
+
+## Round 32 (this round)
+
+- **Settings section** (no longer a placeholder)
+  - `SettingsService`: invoice settings resolved branch row -> branch-less row
+    -> defaults and saved with `sync_invoice_settings`; branches; expense
+    categories (add/toggle with `sync_expense_category`); accounting periods;
+    about (schema/workstation from the local security state).
+  - `SettingsPage`: invoice form, branch list, category management with
+    confidentiality, periods, app info, and an entry to the opening balances.
+- **Tests** `test/phase5_settings_test.dart`: fallback chain, save + outbox,
+  invalid paper size, category add/toggle/validation/ordering, periods, about,
+  and widget tests for the 800px layout and a real save.
+
+## Round 33 (this round)
+
+- **Installments** `lib/features/sales/application/installment_service.dart`
+  - `createPlan`: validated against the invoice (posted, same customer,
+    remaining, no existing plan) and splits the remaining amount monthly with
+    the remainder on the last row, queueing one `sync_installments` event.
+  - `allocateForInvoice`: fills pending rows earliest-first; the customer
+    collection service now calls it for every invoice allocation, so a payment
+    keeps the plan in step.
+  - `forCustomer` (pending/paid/overdue totals) and `pendingForBranch`.
+  - UI: installments page opened from the POS (overdue highlighting + plan
+    dialog); collections are done from the normal collection dialog.
+- **Tests** `test/phase5_installments_test.dart`: split and due dates,
+  validation, earliest-first allocation, collection integration, overdue
+  summary.
+
+## Round 34 (this round)
+
+- **Opening balances** `lib/features/opening_balances/...`
+  - Owner-only entry for inventory (with a movement + effective delta),
+    cashbox (1101/1102), customer (debit/credit), supplier (debit/credit) and
+    plumber payables: one `localOpeningBalances` row per entry, the matching
+    opening journal against `3101`, party balance mirror updates, and one
+    `sync_opening_balance` outbox event.
+  - `OpeningBalancesPage` with a type selector, pickers, direction/payment
+    method, live journal preview and the posted list; opened from Settings.
+- **Tests** `test/phase5_opening_balances_test.dart`: every journal template,
+  party balances, inventory movement + effective stock, Owner-only
+  rejection, validation, outbox payload, listing.
+
 ## Validation
 
-- `flutter test --no-pub` -> `+333 ~2: All tests passed!`
+- `flutter test --no-pub` -> `+416 ~2: All tests passed!`
 - `flutter analyze --no-pub` -> `No issues found!`
 
 (The idle-lock controller test was pinned to a fixed activity time; it was

@@ -7,6 +7,7 @@ import '../../../data/local/phase1_db.dart';
 import '../../products/application/product_catalog_service.dart';
 import '../../products/domain/product_filter.dart';
 import '../../products/presentation/product_filter_bar.dart';
+import '../application/branch_transfer_service.dart';
 import '../application/inventory_service.dart';
 import '../application/set_conversion_service.dart';
 
@@ -94,6 +95,45 @@ class _InventoryPageState extends State<InventoryPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تم تنفيذ تحويل الطقم.')),
+      );
+    }
+  }
+
+  Future<void> _openBranchTransfer() async {
+    final dispatched = await showDialog<bool>(
+      context: context,
+      builder: (_) => _BranchTransferDispatchDialog(
+        db: widget.db,
+        fromBranchId: widget.branchId,
+        employeeId: widget.employeeId,
+        isOwnerDevice: widget.isOwnerDevice,
+      ),
+    );
+    if (dispatched == true && mounted) {
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم إرسال التحويل إلى الفرع الوجهة.')),
+      );
+    }
+  }
+
+  Future<void> _openTransfers() async {
+    final received = await showDialog<bool>(
+      context: context,
+      builder: (_) => _BranchTransfersDialog(
+        db: widget.db,
+        branchId: widget.branchId,
+        employeeId: widget.employeeId,
+        isOwnerDevice: widget.isOwnerDevice,
+      ),
+    );
+    if (!mounted) return;
+    // A receive changes this branch's stock even if the dialog is dismissed.
+    await _load();
+    if (received == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم استلام التحويل وتحديث المخزون.')),
       );
     }
   }
@@ -230,6 +270,18 @@ class _InventoryPageState extends State<InventoryPage> {
                 onPressed: _openSetConversion,
                 icon: const Icon(Icons.swap_horiz),
                 label: const Text('تحويل طقم'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _openBranchTransfer,
+                icon: const Icon(Icons.alt_route),
+                label: const Text('تحويل بين الفروع'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _openTransfers,
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('التحويلات'),
               ),
               const SizedBox(width: 8),
               IconButton(
@@ -497,6 +549,447 @@ class _SetConversionDialogState extends State<_SetConversionDialog> {
         ElevatedButton(
           onPressed: _busy ? null : _convert,
           child: const Text('تنفيذ'),
+        ),
+      ],
+    );
+  }
+}
+
+class _TransferLineDraft {
+  final String productId;
+  final String productName;
+  final TextEditingController quantity;
+
+  _TransferLineDraft({
+    required this.productId,
+    required this.productName,
+    String quantity = '1',
+  }) : quantity = TextEditingController(text: quantity);
+
+  void dispose() {
+    quantity.dispose();
+  }
+}
+
+/// Dispatch a stock transfer to another branch: destination + product lines.
+class _BranchTransferDispatchDialog extends StatefulWidget {
+  const _BranchTransferDispatchDialog({
+    required this.db,
+    required this.fromBranchId,
+    required this.employeeId,
+    required this.isOwnerDevice,
+  });
+
+  final Phase1Database db;
+  final String fromBranchId;
+  final String employeeId;
+  final bool isOwnerDevice;
+
+  @override
+  State<_BranchTransferDispatchDialog> createState() =>
+      _BranchTransferDispatchDialogState();
+}
+
+class _BranchTransferDispatchDialogState
+    extends State<_BranchTransferDispatchDialog> {
+  late final BranchTransferService _service =
+      BranchTransferService(db: widget.db);
+  final _productSearch = TextEditingController();
+  List<LocalBranche> _branches = const [];
+  List<LocalProduct> _products = const [];
+  final List<_TransferLineDraft> _lines = [];
+  String? _toBranchId;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOptions();
+  }
+
+  @override
+  void dispose() {
+    _productSearch.dispose();
+    for (final line in _lines) {
+      line.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadOptions() async {
+    final branches = await widget.db.select(widget.db.localBranches).get();
+    final products = await widget.db.select(widget.db.localProducts).get();
+    if (!mounted) return;
+    setState(() {
+      _branches =
+          branches.where((branch) => branch.id != widget.fromBranchId).toList();
+      _products = products;
+    });
+  }
+
+  Future<void> _dispatch() async {
+    final toBranchId = _toBranchId;
+    if (toBranchId == null) {
+      setState(() => _error = 'اختر الفرع الوجهة.');
+      return;
+    }
+    if (_lines.isEmpty) {
+      setState(() => _error = 'أضف صنفاً واحداً على الأقل.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _service.dispatch(
+        BranchTransferDispatchRequest(
+          transferId: const Uuid().v4(),
+          clientTxUuid: const Uuid().v4(),
+          transferNumber: 'TRF-${DateTime.now().millisecondsSinceEpoch}',
+          fromBranchId: widget.fromBranchId,
+          toBranchId: toBranchId,
+          employeeId: widget.employeeId,
+          lines: [
+            for (final line in _lines)
+              BranchTransferLineInput(
+                productId: line.productId,
+                quantityThousandths:
+                    ((double.tryParse(line.quantity.text.trim()) ?? 0) * 1000)
+                        .round(),
+              ),
+          ],
+          clientCreatedAt: DateTime.now().toUtc(),
+          isOwnerDevice: widget.isOwnerDevice,
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on Failure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final query = _productSearch.text.trim();
+    final matches = query.isEmpty
+        ? const <LocalProduct>[]
+        : _products
+            .where((p) => p.name.contains(query) || p.code.contains(query))
+            .take(6)
+            .toList();
+    return AlertDialog(
+      title: const Text('تحويل مخزون بين الفروع'),
+      content: SizedBox(
+        width: 560,
+        height: 460,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _toBranchId,
+              decoration: const InputDecoration(
+                labelText: 'الفرع الوجهة',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final branch in _branches)
+                  DropdownMenuItem(
+                    value: branch.id,
+                    child: Text('${branch.code} - ${branch.name}'),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _toBranchId = value),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _productSearch,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'أضف صنفاً (بحث بالاسم أو الكود)',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (matches.isNotEmpty)
+              Container(
+                constraints: const BoxConstraints(maxHeight: 120),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final product in matches)
+                      ListTile(
+                        dense: true,
+                        title: Text(product.name),
+                        subtitle: Text(product.code),
+                        onTap: () => setState(() {
+                          _lines.add(
+                            _TransferLineDraft(
+                              productId: product.id,
+                              productName: product.name,
+                            ),
+                          );
+                          _productSearch.clear();
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _lines.isEmpty
+                  ? const Center(child: Text('لا توجد أصناف بعد.'))
+                  : ListView(
+                      children: [
+                        for (var i = 0; i < _lines.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(_lines[i].productName)),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 100,
+                                  child: TextField(
+                                    controller: _lines[i].quantity,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'الكمية',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () => setState(() {
+                                    _lines.removeAt(i).dispose();
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: _busy ? null : _dispatch,
+          child: _busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('إرسال التحويل'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Lists transfers touching this branch and receives incoming ones.
+class _BranchTransfersDialog extends StatefulWidget {
+  const _BranchTransfersDialog({
+    required this.db,
+    required this.branchId,
+    required this.employeeId,
+    required this.isOwnerDevice,
+  });
+
+  final Phase1Database db;
+  final String branchId;
+  final String employeeId;
+  final bool isOwnerDevice;
+
+  @override
+  State<_BranchTransfersDialog> createState() => _BranchTransfersDialogState();
+}
+
+class _BranchTransfersDialogState extends State<_BranchTransfersDialog> {
+  late final BranchTransferService _service =
+      BranchTransferService(db: widget.db);
+  List<BranchTransferView> _transfers = const [];
+  Map<String, String> _branchNames = const {};
+  bool _loading = true;
+  bool _busy = false;
+  bool _changed = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final transfers = await _service.listTransfers(branchId: widget.branchId);
+    final branches = await widget.db.select(widget.db.localBranches).get();
+    if (!mounted) return;
+    setState(() {
+      _transfers = transfers;
+      _branchNames = {
+        for (final branch in branches)
+          branch.id: '${branch.code} - ${branch.name}',
+      };
+      _loading = false;
+    });
+  }
+
+  Future<void> _receive(BranchTransferView view) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _service.receive(
+        BranchTransferReceiveRequest(
+          transferId: view.transferId,
+          branchId: widget.branchId,
+          employeeId: widget.employeeId,
+          clientReceivedAt: DateTime.now().toUtc(),
+          isOwnerDevice: widget.isOwnerDevice,
+        ),
+      );
+      _changed = true;
+      await _load();
+    } on Failure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _branchName(String? id) => id == null ? '' : (_branchNames[id] ?? id);
+
+  Widget _tile(BranchTransferView view) {
+    final transfer = view.transfer;
+    final isIncoming = transfer.toBranchId == widget.branchId;
+    final canReceive = isIncoming && view.isInTransit;
+    final theme = Theme.of(context);
+    return ListTile(
+      leading: Icon(
+        isIncoming ? Icons.call_received : Icons.call_made,
+        color: view.isInTransit
+            ? theme.colorScheme.primary
+            : theme.colorScheme.outline,
+      ),
+      title: Text(
+        '${transfer.transferNumber ?? transfer.id} • '
+        '${_branchName(transfer.fromBranchId)} ← '
+        '${_branchName(transfer.toBranchId)}',
+      ),
+      subtitle: Text(
+        '${transfer.createdAt?.toString().split('.').first ?? ''} • '
+        '${view.items.length} صنف • '
+        '${view.totalQuantityThousandths / 1000} قطعة'
+        '${view.totalCostPiasters > 0 ? ' • ${formatEgp(view.totalCostPiasters)}' : ''}',
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            view.isInTransit ? 'قيد التحويل' : 'تم الاستلام',
+            style: theme.textTheme.bodySmall,
+          ),
+          if (canReceive) ...[
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: _busy ? null : () => _receive(view),
+              child: const Text('استلام'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final incoming = [
+      for (final view in _transfers)
+        if (view.transfer.toBranchId == widget.branchId) view,
+    ];
+    final outgoing = [
+      for (final view in _transfers)
+        if (view.transfer.fromBranchId == widget.branchId) view,
+    ];
+    return AlertDialog(
+      title: const Text('تحويلات المخزون بين الفروع'),
+      content: SizedBox(
+        width: 640,
+        height: 460,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _transfers.isEmpty
+                ? const Center(child: Text('لا توجد تحويلات لهذا الفرع.'))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            if (incoming.isNotEmpty) ...[
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 4),
+                                child: Text(
+                                  'واردة إلى فرعك',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              for (final view in incoming) _tile(view),
+                            ],
+                            if (outgoing.isNotEmpty) ...[
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 4),
+                                child: Text(
+                                  'صادرة من فرعك',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              for (final view in outgoing) _tile(view),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (_error != null)
+                        Text(
+                          _error!,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                    ],
+                  ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_changed),
+          child: const Text('إغلاق'),
         ),
       ],
     );

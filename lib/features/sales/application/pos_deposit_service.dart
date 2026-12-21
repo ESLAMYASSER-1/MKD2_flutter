@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
@@ -211,7 +212,7 @@ class PosDepositService {
     final remaining = max(0, total - paid);
 
     final ledger = LocalStockDeltaLedger(db);
-    final shiftId = request.shiftId ?? newId();
+    late String shiftId;
     final entryId = newId();
 
     await db.transaction(() async {
@@ -238,16 +239,13 @@ class PosDepositService {
         }
       }
 
-      if (request.shiftId == null) {
-        await db.into(db.localCashboxShifts).insert(
-              LocalCashboxShiftsCompanion.insert(
-                id: shiftId,
-                branchId: Value(request.branchId),
-                openedBy: Value(request.employeeId),
-                openedAt: Value(request.clientCreatedAt.toUtc()),
-              ),
-            );
-      }
+      shiftId = (await LocalCashboxShiftResolver(db, newId: newId).resolveOrOpen(
+        branchId: request.branchId,
+        employeeId: request.employeeId,
+        at: request.clientCreatedAt,
+        shiftId: request.shiftId,
+      ))
+          .id;
 
       await db.into(db.localSalesInvoices).insert(
             LocalSalesInvoicesCompanion.insert(
@@ -652,21 +650,18 @@ class PosDepositService {
     );
 
     final ledger = LocalStockDeltaLedger(db);
-    final shiftId = request.shiftId ?? newId();
+    late String shiftId;
     final entryId = newId();
     var released = 0;
 
     await db.transaction(() async {
-      if (request.shiftId == null) {
-        await db.into(db.localCashboxShifts).insert(
-              LocalCashboxShiftsCompanion.insert(
-                id: shiftId,
-                branchId: Value(request.branchId),
-                openedBy: Value(request.employeeId),
-                openedAt: Value(request.clientCreatedAt.toUtc()),
-              ),
-            );
-      }
+      shiftId = (await LocalCashboxShiftResolver(db, newId: newId).resolveOrOpen(
+        branchId: request.branchId,
+        employeeId: request.employeeId,
+        at: request.clientCreatedAt,
+        shiftId: request.shiftId,
+      ))
+          .id;
       for (final (item, quantity) in undelivered) {
         released += quantity;
         await (db.update(db.localSalesInvoiceItems)

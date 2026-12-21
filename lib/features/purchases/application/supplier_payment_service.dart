@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/failures.dart';
+import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
 
@@ -117,20 +118,17 @@ class SupplierPaymentService {
       ],
     );
 
-    final shiftId = request.shiftId ?? newId();
+    late String shiftId;
     final entryId = newId();
 
     await db.transaction(() async {
-      if (request.shiftId == null) {
-        await db.into(db.localCashboxShifts).insert(
-              LocalCashboxShiftsCompanion.insert(
-                id: shiftId,
-                branchId: Value(request.branchId),
-                openedBy: Value(request.employeeId),
-                openedAt: Value(request.clientCreatedAt.toUtc()),
-              ),
-            );
-      }
+      shiftId = (await LocalCashboxShiftResolver(db, newId: newId).resolveOrOpen(
+        branchId: request.branchId,
+        employeeId: request.employeeId,
+        at: request.clientCreatedAt,
+        shiftId: request.shiftId,
+      ))
+          .id;
       await db.into(db.localSupplierPayments).insert(
             LocalSupplierPaymentsCompanion.insert(
               id: request.paymentId,

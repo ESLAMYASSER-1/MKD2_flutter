@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
@@ -219,20 +220,18 @@ class PosReturnService {
     );
 
     final ledger = LocalStockDeltaLedger(db);
-    final shiftId = newId();
+    late String shiftId;
     final entryId = newId();
     final cashRefund = journal.cashRefundPiasters;
     final debtReduced = journal.debtReducedPiasters;
 
     await db.transaction(() async {
-      await db.into(db.localCashboxShifts).insert(
-            LocalCashboxShiftsCompanion.insert(
-              id: shiftId,
-              branchId: Value(request.branchId),
-              openedBy: Value(request.employeeId),
-              openedAt: Value(request.clientCreatedAt.toUtc()),
-            ),
-          );
+      shiftId = (await LocalCashboxShiftResolver(db, newId: newId).resolveOrOpen(
+        branchId: request.branchId,
+        employeeId: request.employeeId,
+        at: request.clientCreatedAt,
+      ))
+          .id;
 
       await db.into(db.localSalesReturns).insert(
             LocalSalesReturnsCompanion.insert(

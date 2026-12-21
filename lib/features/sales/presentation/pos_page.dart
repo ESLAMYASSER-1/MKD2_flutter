@@ -14,11 +14,13 @@ import '../application/pos_cart_controller.dart';
 import '../application/pos_checkout_service.dart';
 import '../application/pos_deposit_service.dart';
 import 'customer_picker.dart';
+import 'installments_page.dart';
 import 'invoice_actions.dart';
 import 'invoice_printing.dart';
 import 'pos_invoice_lookup.dart';
 import 'pos_returns_deposits.dart';
 import 'pos_services_and_payments.dart';
+import 'quotations_page.dart';
 
 /// One complete offline flow: pick products -> cart -> checkout -> receipt print.
 class PosPage extends StatefulWidget {
@@ -474,6 +476,27 @@ class _PosPageState extends State<PosPage> {
         isOwnerDevice: widget.isOwnerDevice,
       );
 
+  Future<void> _openQuotations() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => QuotationsPage(
+            db: widget.db,
+            branchId: widget.branchId,
+            employeeId: widget.employeeId,
+            isOwnerDevice: widget.isOwnerDevice,
+          ),
+        ),
+      );
+
+  Future<void> _openInstallments() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => InstallmentsPage(
+            db: widget.db,
+            branchId: widget.branchId,
+            employeeId: widget.employeeId,
+          ),
+        ),
+      );
+
   Future<void> _openDeposits() => showDepositsDialog(
         context,
         db: widget.db,
@@ -876,6 +899,16 @@ class _PosPageState extends State<PosPage> {
               onPressed: _openInvoices,
               icon: const Icon(Icons.receipt_long_outlined),
               label: const Text('الفواتير'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _openQuotations,
+              icon: const Icon(Icons.request_quote_outlined),
+              label: const Text('عروض الأسعار'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _openInstallments,
+              icon: const Icon(Icons.calendar_month_outlined),
+              label: const Text('الأقساط'),
             ),
             OutlinedButton.icon(
               onPressed: _openServices,
