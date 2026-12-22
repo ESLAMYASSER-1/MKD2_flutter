@@ -79,10 +79,20 @@ class SupabaseTableGateway implements RemoteTableGateway {
       // return nothing (appliers are idempotent upserts).
       if (error.code == '42703') {
         try {
-          final rows = await client.from(table).select().limit(limit);
+          // Offset paging: the synthetic sequence doubles as the next offset,
+          // so a bootstrap pull walks the table once instead of re-reading
+          // the same first page forever.
+          final offset = afterSyncSeq;
+          final rows = await client
+              .from(table)
+              .select()
+              .range(offset, offset + limit - 1);
           return [
             for (var i = 0; i < rows.length; i++)
-              {...Map<String, Object?>.from(rows[i]), 'sync_seq': afterSyncSeq + i + 1},
+              {
+                ...Map<String, Object?>.from(rows[i]),
+                'sync_seq': offset + i + 1,
+              },
           ];
         } on PostgrestException catch (fallbackError) {
           throw mapPostgrestException(fallbackError);

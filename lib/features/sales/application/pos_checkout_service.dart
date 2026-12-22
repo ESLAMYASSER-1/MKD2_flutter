@@ -65,6 +65,7 @@ class PosSaleLineResult {
   final int quantityThousandths;
   final int unitPricePiasters;
   final int lineTotalPiasters;
+  final int discountPiasters;
 
   const PosSaleLineResult({
     required this.productId,
@@ -73,6 +74,7 @@ class PosSaleLineResult {
     required this.quantityThousandths,
     required this.unitPricePiasters,
     required this.lineTotalPiasters,
+    this.discountPiasters = 0,
   });
 }
 
@@ -188,6 +190,7 @@ class PosCheckoutResult {
               quantity: line.quantityThousandths / 1000,
               unitPricePiasters: line.unitPricePiasters,
               lineTotalPiasters: line.lineTotalPiasters,
+              discountPiasters: line.discountPiasters,
             ),
         ],
         subtotalPiasters: subtotalPiasters,
@@ -251,6 +254,7 @@ class PosCheckoutService {
           quantityThousandths: line.quantityThousandths,
           unitPricePiasters: line.unitPricePiasters,
           lineTotalPiasters: total,
+          discountPiasters: lineDiscount,
         ),
       );
     }

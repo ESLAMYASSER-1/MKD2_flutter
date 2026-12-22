@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/failures.dart';
 import '../../../data/local/phase1_db.dart';
+import '../../sales/application/invoice_balance_ledger.dart';
 
 class CustomerDraft {
   final String? id;
@@ -161,19 +162,21 @@ class CustomerDirectoryService {
   /// Remaining amount per customer across posted invoices (the debt the
   /// customer actually still owes), including invoices made with a partial
   /// payment that never touched `customers.balance_piasters`.
+  /// Open debt per customer, derived from the immutable invoices minus
+  /// allocations and return debt reductions.
   Future<Map<String, int>> outstandingByCustomer() async {
     final rows = await (db.select(db.localSalesInvoices)
           ..where((t) =>
-              t.customerId.isNotNull() &
-              t.remainingPiasters.isBiggerThanValue(0) &
-              t.status.equals('posted')))
+              t.customerId.isNotNull() & t.status.equals('posted')))
         .get();
     final result = <String, int>{};
     for (final row in rows) {
+      final open = await openAmountOf(db, row);
+      if (open <= 0) continue;
       result.update(
         row.customerId!,
-        (value) => value + row.remainingPiasters,
-        ifAbsent: () => row.remainingPiasters,
+        (value) => value + open,
+        ifAbsent: () => open,
       );
     }
     return result;
@@ -182,10 +185,12 @@ class CustomerDirectoryService {
   Future<int> outstandingFor(String customerId) async {
     final rows = await (db.select(db.localSalesInvoices)
           ..where((t) =>
-              t.customerId.equals(customerId) &
-              t.remainingPiasters.isBiggerThanValue(0) &
-              t.status.equals('posted')))
+              t.customerId.equals(customerId) & t.status.equals('posted')))
         .get();
-    return rows.fold<int>(0, (sum, row) => sum + row.remainingPiasters);
+    var total = 0;
+    for (final row in rows) {
+      total += await openAmountOf(db, row);
+    }
+    return total;
   }
 }

@@ -106,6 +106,39 @@ void main() {
     expect(alerts.single.detailAr, contains('timeout'));
   });
 
+  test('a synced row with a stale error does not alert', () async {
+    await db.into(db.syncOutbox).insert(
+          SyncOutboxCompanion.insert(
+            id: 'O1',
+            clientTxUuid: 'TX-1',
+            eventType: 'sync_sale',
+            payloadJson: '{}',
+            status: const Value('synced'),
+            retryCount: const Value(3),
+            lastError: const Value('timeout'),
+            createdAt: now,
+          ),
+        );
+
+    expect(await build(), isEmpty);
+  });
+
+  test('a rejected row alerts for review', () async {
+    await db.into(db.syncOutbox).insert(
+          SyncOutboxCompanion.insert(
+            id: 'O1',
+            clientTxUuid: 'TX-1',
+            eventType: 'sync_sale',
+            payloadJson: '{}',
+            status: const Value('rejected_review'),
+            createdAt: now,
+          ),
+        );
+
+    final alerts = await build();
+    expect(alerts.single.kind, AppAlertKind.failedSync);
+  });
+
   test('pending sync alone is an info alert', () async {
     await db.into(db.syncOutbox).insert(
           SyncOutboxCompanion.insert(

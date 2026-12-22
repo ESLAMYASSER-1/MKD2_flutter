@@ -109,10 +109,14 @@ class NotificationService {
 
     // --- Sync: failed or still-pending outbox rows. --------------------------
     final outbox = await db.select(db.syncOutbox).get();
+    // Only rows that still need attention: a synced row may keep an old
+    // retry count or error text from a previous attempt and must not alert.
     final failed = outbox
         .where((row) =>
-            (row.lastError != null && row.lastError!.isNotEmpty) ||
-            row.retryCount > 0)
+            row.status == 'rejected_review' ||
+            ((row.status == 'pending' || row.status == 'held_dependency') &&
+                row.lastError != null &&
+                row.lastError!.isNotEmpty))
         .toList();
     final pending = outbox.where((row) => row.status == 'pending').toList();
     if (failed.isNotEmpty) {

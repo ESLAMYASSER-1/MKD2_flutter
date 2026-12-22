@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_manager/data/local/local_stock_delta_ledger.dart';
 import 'package:shop_manager/data/local/phase1_db.dart';
+import 'package:shop_manager/features/sales/application/invoice_balance_ledger.dart';
 import 'package:shop_manager/features/sales/application/invoice_search.dart';
 import 'package:shop_manager/features/sales/application/pos_checkout_service.dart';
 import 'package:shop_manager/features/sales/application/pos_credit_payment_service.dart';
@@ -225,8 +226,11 @@ void main() {
       final settled = await (db.select(db.localSalesInvoices)
             ..where((t) => t.id.equals('INV-BIG')))
           .getSingle();
-      expect(settled.paidPiasters, 63000);
-      expect(settled.remainingPiasters, 0);
+      // The original invoice is immutable: the collection is a linked receipt.
+      expect(settled.paidPiasters, 60000);
+      expect(settled.remainingPiasters, 3000);
+      expect(await openAmountOf(db, settled), 0);
+      expect(await settledAmountOf(db, settled), 63000);
 
       final item = await (db.select(db.localSalesInvoiceItems)
             ..where((t) => t.invoiceId.equals('INV-BIG')))

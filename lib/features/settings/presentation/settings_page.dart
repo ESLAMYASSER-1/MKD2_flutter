@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/failures.dart';
+import '../../../core/printing/print_preferences.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../opening_balances/presentation/opening_balances_page.dart';
 import '../application/settings_service.dart';
@@ -14,12 +15,14 @@ class SettingsPage extends StatefulWidget {
     required this.branchId,
     this.employeeId = '',
     this.isOwner = true,
+    this.printPreferences,
   });
 
   final Phase1Database db;
   final String branchId;
   final String employeeId;
   final bool isOwner;
+  final PrintPreferencesStore? printPreferences;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -27,10 +30,25 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   static const Map<String, String> _paperSizeLabels = {
+    'a3': 'A3',
     'a4': 'A4',
     'a5': 'A5',
+    'a6': 'A6',
+    'letter': 'Letter',
     'thermal80': 'حرارة 80 مم',
     'thermal58': 'حرارة 58 مم',
+  };
+
+  static const Map<String, String> _columnLabels = {
+    'index': 'رقم المسلسل',
+    'code': 'كود الصنف',
+    'quantity': 'الكمية',
+    'unit_price': 'سعر الوحدة',
+    'line_total': 'إجمالي البند',
+    'discount': 'الخصم',
+    'customer': 'اسم العميل',
+    'employee': 'اسم الموظف',
+    'warranty': 'الضمان',
   };
 
   static const List<String> _monthNames = [
@@ -59,6 +77,7 @@ class _SettingsPageState extends State<SettingsPage> {
   List<LocalExpenseCategory> _categories = const [];
   List<LocalAccountingPeriod> _periods = const [];
   AboutInfo? _about;
+  PrintPreferences _printPrefs = const PrintPreferences();
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -67,6 +86,28 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _load();
+    _loadPrintPreferences();
+  }
+
+  Future<void> _loadPrintPreferences() async {
+    final store = widget.printPreferences;
+    if (store == null) return;
+    final prefs = await store.load();
+    if (!mounted) return;
+    setState(() => _printPrefs = prefs);
+  }
+
+  Future<void> _toggleColumn(String columnId, bool visible) async {
+    final hidden = {..._printPrefs.hiddenInvoiceColumns};
+    if (visible) {
+      hidden.remove(columnId);
+    } else {
+      hidden.add(columnId);
+    }
+    final next = _printPrefs.copyWith(hiddenInvoiceColumns: hidden);
+    await widget.printPreferences?.save(next);
+    if (!mounted) return;
+    setState(() => _printPrefs = next);
   }
 
   @override
@@ -258,6 +299,11 @@ class _SettingsPageState extends State<SettingsPage> {
           child: _buildInvoiceForm(),
         ),
         _SettingsCard(
+          title: 'أعمدة الفاتورة المطبوعة',
+          icon: Icons.view_column_outlined,
+          child: _buildColumns(theme),
+        ),
+        _SettingsCard(
           title: 'الفروع',
           icon: Icons.storefront_outlined,
           child: _buildBranches(theme),
@@ -313,6 +359,31 @@ class _SettingsPageState extends State<SettingsPage> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _buildColumns(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'فعّل أو أوقف عرض الأعمدة في الفواتير المطبوعة من هذا الجهاز.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final columnId in PrintPreferences.invoiceColumnIds)
+              FilterChip(
+                label: Text(_columnLabels[columnId] ?? columnId),
+                selected: _printPrefs.showsInvoiceColumn(columnId),
+                onSelected: (selected) => _toggleColumn(columnId, selected),
+              ),
+          ],
+        ),
       ],
     );
   }

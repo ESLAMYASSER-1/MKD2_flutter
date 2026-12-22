@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -10,6 +9,7 @@ import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
 import '../../../domain/phase2_rules.dart'
     show ReturnValidationStatus, evaluateSalesReturnPolicy;
+import 'invoice_balance_ledger.dart';
 
 class ReturnValidationException implements Exception {
   final String messageAr;
@@ -204,6 +204,10 @@ class PosReturnService {
       }
     }
 
+    // The original invoice stays immutable: the return document is the link,
+    // and the settled/open amounts are derived from the receipts and returns.
+    final settledPaid = await settledAmountOf(db, invoice);
+    final openBefore = await openAmountOf(db, invoice);
     final journal = journalEngine.buildSalesReturn(
       receivingBranchId: request.branchId,
       goodsReturnPiasters: totalReturn,
@@ -214,8 +218,8 @@ class PosReturnService {
       plumberCurrentBalancePiasters: 0,
       isDeliveryPending: false,
       deliveryFeePiasters: 0,
-      invoiceTotalPaidPiasters: invoice.paidPiasters,
-      invoiceRemainingDebtPiasters: invoice.remainingPiasters,
+      invoiceTotalPaidPiasters: settledPaid,
+      invoiceRemainingDebtPiasters: openBefore,
       refundPaymentMethod: request.refundPaymentMethod,
     );
 
@@ -315,18 +319,6 @@ class PosReturnService {
                 createdAt: Value(request.clientCreatedAt.toUtc()),
               ),
             );
-      }
-
-      if (debtReduced > 0) {
-        await (db.update(db.localSalesInvoices)
-              ..where((t) => t.id.equals(request.originalInvoiceId)))
-            .write(
-          LocalSalesInvoicesCompanion(
-            remainingPiasters: Value(
-              max(0, invoice.remainingPiasters - debtReduced),
-            ),
-          ),
-        );
       }
 
       if (request.isOwnerDevice) {

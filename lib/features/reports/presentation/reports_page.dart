@@ -1,8 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../../core/printing/arabic_pdf_fonts.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../data/local/phase1_db.dart';
 import '../application/period_report_service.dart';
+import '../application/report_exporter.dart';
 
 const Map<String, String> _cashMethodLabels = {
   'cash': 'نقدي',
@@ -29,7 +36,10 @@ class _ReportsPageState extends State<ReportsPage> {
   late DateTime _from = DateTime.now();
   late DateTime _to = DateTime.now();
   PeriodReport? _report;
+  String _storeName = 'مدير المتجر';
+  String _branchLabel = '';
   bool _loading = true;
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -40,11 +50,74 @@ class _ReportsPageState extends State<ReportsPage> {
   Future<void> _load() async {
     final report = await PeriodReportService(widget.db)
         .build(branchId: widget.branchId, from: _from, to: _to);
+    final branch = await (widget.db.select(widget.db.localBranches)
+          ..where((t) => t.id.equals(widget.branchId)))
+        .getSingleOrNull();
+    final settings = await widget.db.select(widget.db.localInvoiceSettings).get();
     if (!mounted) return;
     setState(() {
       _report = report;
+      _branchLabel =
+          branch == null ? widget.branchId : '${branch.code} - ${branch.name}';
+      _storeName = settings
+              .where((row) => row.branchId == widget.branchId)
+              .firstOrNull
+              ?.storeName ??
+          settings.where((row) => row.branchId == null).firstOrNull?.storeName ??
+          'مدير المتجر';
       _loading = false;
     });
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Writes the report to `Documents/MKD2 Reports` and opens it with the
+  /// default app (PDF viewer / Excel).
+  Future<void> _export({required bool pdf}) async {
+    final report = _report;
+    if (report == null || _exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final now = DateTime.now();
+      String two(int value) => value.toString().padLeft(2, '0');
+      final stamp = '${now.year}${two(now.month)}${two(now.day)}_'
+          '${two(now.hour)}${two(now.minute)}${two(now.second)}';
+      final documents = await getApplicationDocumentsDirectory();
+      final folder = Directory(p.join(documents.path, 'MKD2 Reports'));
+      await folder.create(recursive: true);
+
+      late final File file;
+      if (pdf) {
+        final generator = await loadArabicPdfGenerator();
+        final bytes = await generator.buildReportA4Pdf(
+          ReportExporter.pdfDocumentData(
+            report,
+            storeName: _storeName,
+            branchName: _branchLabel.isEmpty ? widget.branchId : _branchLabel,
+            generatedAtLabel: '${_dayLabel(now)} ${two(now.hour)}:${two(now.minute)}',
+          ),
+        );
+        file = File(p.join(folder.path, 'report_$stamp.pdf'));
+        await file.writeAsBytes(bytes);
+      } else {
+        final csv = ReportExporter.periodReportCsv(report);
+        file = File(p.join(folder.path, 'report_$stamp.csv'));
+        // BOM so Excel reads the Arabic as UTF-8.
+        await file.writeAsString('\uFEFF$csv', encoding: utf8);
+      }
+      if (!mounted) return;
+      _showMessage('تم التصدير: ${file.path}');
+      if (Platform.isWindows) {
+        await Process.start('explorer', [file.path]);
+      }
+    } catch (error) {
+      if (mounted) _showMessage('تعذر التصدير: $error');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   Future<void> _pickDate({required bool isFrom}) async {
@@ -77,24 +150,37 @@ class _ReportsPageState extends State<ReportsPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               OutlinedButton.icon(
                 onPressed: () => _pickDate(isFrom: true),
                 icon: const Icon(Icons.event_outlined),
                 label: Text('من: ${_dayLabel(_from)}'),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: () => _pickDate(isFrom: false),
                 icon: const Icon(Icons.event_available_outlined),
                 label: Text('إلى: ${_dayLabel(_to)}'),
               ),
-              const SizedBox(width: 8),
               IconButton(
                 tooltip: 'تحديث',
                 icon: const Icon(Icons.refresh),
                 onPressed: _loading ? null : _load,
+              ),
+              OutlinedButton.icon(
+                onPressed:
+                    _loading || _exporting ? null : () => _export(pdf: true),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('تصدير PDF'),
+              ),
+              OutlinedButton.icon(
+                onPressed:
+                    _loading || _exporting ? null : () => _export(pdf: false),
+                icon: const Icon(Icons.grid_on_outlined),
+                label: const Text('تصدير Excel'),
               ),
             ],
           ),

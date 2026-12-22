@@ -2,10 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/printing/phase1_arabic_print.dart';
+import '../../../core/printing/print_preferences.dart';
 import '../../../data/local/phase1_db.dart';
+import '../application/invoice_balance_ledger.dart';
 import '../application/invoice_search.dart';
 import '../application/pos_deposit_service.dart';
 import '../application/pos_return_service.dart';
+import 'invoice_actions.dart';
+import 'invoice_printing.dart';
 
 int _egpToPiasters(String text) {
   final normalized = text.trim().replaceAll('٫', '.').replaceAll(',', '.');
@@ -514,6 +518,7 @@ Future<PosReturnResult?> showReturnDialog(
   required String employeeId,
   required bool isOwnerDevice,
   LocalSalesInvoice? initialInvoice,
+  PrintPreferencesStore? printPreferences,
 }) =>
     showDialog<PosReturnResult>(
       context: context,
@@ -523,6 +528,7 @@ Future<PosReturnResult?> showReturnDialog(
         employeeId: employeeId,
         isOwnerDevice: isOwnerDevice,
         initialInvoice: initialInvoice,
+        printPreferences: printPreferences,
       ),
     );
 
@@ -533,6 +539,7 @@ class _ReturnDialog extends StatefulWidget {
     required this.employeeId,
     required this.isOwnerDevice,
     this.initialInvoice,
+    this.printPreferences,
   });
 
   final Phase1Database db;
@@ -540,6 +547,7 @@ class _ReturnDialog extends StatefulWidget {
   final String employeeId;
   final bool isOwnerDevice;
   final LocalSalesInvoice? initialInvoice;
+  final PrintPreferencesStore? printPreferences;
 
   @override
   State<_ReturnDialog> createState() => _ReturnDialogState();
@@ -730,11 +738,74 @@ class _ReturnDialogState extends State<_ReturnDialog> {
           controller.clear();
         }
       });
+      // The document was written: refresh the returned quantities and the
+      // invoice list so the screen reflects the new state.
+      await _refreshAfterReturn();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _refreshAfterReturn() async {
+    final invoice = _selected;
+    if (invoice == null) return;
+    final items = await (widget.db.select(widget.db.localSalesInvoiceItems)
+          ..where((t) => t.invoiceId.equals(invoice.id)))
+        .get();
+    await _loadInvoices();
+    if (!mounted) return;
+    setState(() => _items = items);
+  }
+
+  /// Prints the completed return as a complete «مرتجع مبيعات» document.
+  Future<void> _printReturn() async {
+    final result = _result;
+    if (result == null) return;
+    final returnRow = await (widget.db.select(widget.db.localSalesReturns)
+          ..where((t) => t.id.equals(result.returnId)))
+        .getSingleOrNull();
+    if (returnRow == null) return;
+    final items = await (widget.db.select(widget.db.localSalesReturnItems)
+          ..where((t) => t.returnId.equals(result.returnId)))
+        .get();
+    final products = await widget.db.select(widget.db.localProducts).get();
+    final branch = await (widget.db.select(widget.db.localBranches)
+          ..where((t) => t.id.equals(widget.branchId)))
+        .getSingleOrNull();
+    final profile = await (widget.db.select(widget.db.localUserProfiles)
+          ..where((t) => t.id.equals(widget.employeeId)))
+        .getSingleOrNull();
+    if (!mounted) return;
+    final invoice = _selected;
+    final openNow =
+        invoice == null ? null : await openAmountOf(widget.db, invoice);
+    if (!mounted) return;
+    final customerName = invoice?.customerId == null
+        ? 'عميل نقدي'
+        : (_customerNames[invoice!.customerId!] ?? invoice.customerId!);
+    await showInvoicePrintOptions(
+      context,
+      invoiceNumber: result.returnNumber,
+      preferencesStore: widget.printPreferences,
+      buildDocument: (reprintCopy) => returnDocument(
+        returnRow: returnRow,
+        items: items,
+        products: {for (final product in products) product.id: product},
+        storeName: 'مدير المتجر',
+        branchName:
+            branch == null ? widget.branchId : '${branch.code} - ${branch.name}',
+        employeeName:
+            profile?.fullName ?? profile?.username ?? widget.employeeId,
+        customerName: customerName,
+        originalInvoiceNumber: invoice?.invoiceNumber,
+        previousDebtPiasters:
+            openNow == null ? null : openNow + result.debtReducedPiasters,
+        currentDebtPiasters: openNow,
+        reprintCopy: reprintCopy,
+      ),
+    );
   }
 
   @override
@@ -916,6 +987,12 @@ class _ReturnDialogState extends State<_ReturnDialog> {
           onPressed: _busy ? null : () => Navigator.of(context).pop(_result),
           child: const Text('إغلاق'),
         ),
+        if (_result != null)
+          ElevatedButton.icon(
+            onPressed: _busy ? null : _printReturn,
+            icon: const Icon(Icons.print_outlined),
+            label: const Text('طباعة فاتورة الاسترجاع'),
+          ),
         if (invoice != null)
           ElevatedButton(
             onPressed: _busy ? null : _confirm,

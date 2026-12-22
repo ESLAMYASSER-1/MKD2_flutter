@@ -79,8 +79,11 @@ class SettingsService {
   static const String appName = 'مدير المتجر';
   static const String defaultPaperSize = 'a4';
   static const List<String> paperSizes = [
+    'a3',
     'a4',
     'a5',
+    'a6',
+    'letter',
     'thermal80',
     'thermal58',
   ];

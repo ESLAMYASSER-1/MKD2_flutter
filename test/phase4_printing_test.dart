@@ -25,6 +25,25 @@ void main() {
       expect(restored.printCounts['A-1'], 2);
     });
 
+    test('hidden invoice columns survive a JSON round-trip', () {
+      const preferences = PrintPreferences(
+        hiddenInvoiceColumns: {'code', 'warranty'},
+      );
+      final restored = PrintPreferences.fromJson(preferences.toJson());
+      expect(restored.hiddenInvoiceColumns, {'code', 'warranty'});
+      expect(restored.showsInvoiceColumn('code'), isFalse);
+      expect(restored.showsInvoiceColumn('quantity'), isTrue);
+      expect(
+        restored.copyWith(layoutId: 'a4').hiddenInvoiceColumns,
+        {'code', 'warranty'},
+      );
+
+      final sanitized = PrintPreferences.fromJson({
+        'hidden_invoice_columns': ['code', 'not_a_column'],
+      });
+      expect(sanitized.hiddenInvoiceColumns, {'code'});
+    });
+
     test('margins are clamped when reading', () {
       expect(
         PrintPreferences.fromJson({'margin_mm': 50}).marginMm,
@@ -170,6 +189,15 @@ void main() {
       expect(reprint.copyNumber, 2);
     });
 
+    test('quantities drop a trailing .0 and amounts carry no currency', () {
+      expect(formatQuantity(2), '2');
+      expect(formatQuantity(2.5), '2.5');
+      expect(formatQuantity(0.125), '0.125');
+      expect(formatAmount(12345), '123.45');
+      expect(formatAmount(-500), '-5.00');
+      expect(formatEgp(12345), contains('ج.م'));
+    });
+
     test('A5 invoice uses the A5 page size and a compact layout', () async {
       final a5 = await generator.buildA5InvoicePdf(invoice);
       final a4 = await generator.buildA4InvoicePdf(invoice);
@@ -177,6 +205,59 @@ void main() {
       // A5 is 419.53 x 595.28 points.
       expect(text, matches(RegExp(r'MediaBox\s*\[\s*0\s+0\s+419')));
       expect(a5, isNot(equals(a4)));
+    });
+
+    test('A3 is available and hidden columns change the invoice', () async {
+      final a4 = await generator.buildA4InvoicePdf(invoice);
+      final a3 = await generator.buildA4InvoicePdf(
+        invoice,
+        pageFormat: PdfPageFormat.a3,
+      );
+      // A3 is 841.89 x 1190.55 points.
+      expect(
+        latin1.decode(a3, allowInvalid: true),
+        matches(RegExp(r'MediaBox\s*\[\s*0\s+0\s+841')),
+      );
+
+      final hidden = await generator.buildA4InvoicePdf(
+        invoice,
+        hiddenColumns: {'code', 'index', 'quantity'},
+      );
+      expect(hidden, isNot(equals(a4)));
+      final thermal = await generator.buildThermalReceiptPdf(
+        invoice,
+        paperWidthMm: 80,
+      );
+      final thermalHidden = await generator.buildThermalReceiptPdf(
+        invoice,
+        paperWidthMm: 80,
+        hiddenColumns: {'code', 'warranty'},
+      );
+      expect(thermalHidden, isNot(equals(thermal)));
+    });
+
+    test('a combined packet holds the invoice plus the receipt page',
+        () async {
+      const receipt = Phase1PaymentReceiptData(
+        storeName: 'مدير المتجر',
+        branchName: 'الفرع الرئيسي',
+        receiptNumber: 'PAY-1',
+        formattedDate: '2026-12-22 10:00',
+        customerName: 'عميل',
+        employeeName: 'موظف',
+        amountPiasters: 5000,
+        allocatedPiasters: 5000,
+        balanceAfterPiasters: 0,
+        paymentMethod: 'cash',
+      );
+      final invoiceOnly = await generator.buildA4InvoicePdf(invoice);
+      final packet = await generator.buildCombinedInvoicePacket(
+        invoices: [invoice, invoice],
+        receipts: [receipt],
+      );
+      expect(packet.length, greaterThan(invoiceOnly.length));
+      final text = latin1.decode(packet, allowInvalid: true);
+      expect(RegExp(r'MediaBox').allMatches(text).length, 3);
     });
 
     test('payment receipt renders and a reprint is marked', () async {

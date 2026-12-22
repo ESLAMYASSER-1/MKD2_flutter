@@ -10,8 +10,11 @@ import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
 
 enum ReceiptLayout {
+  a3('فاتورة A3'),
   a4('فاتورة A4'),
   a5('فاتورة A5'),
+  a6('فاتورة A6'),
+  letter('Letter'),
   thermal80('حراري 80 مم'),
   thermal58('حراري 58 مم');
 
@@ -25,11 +28,15 @@ typedef PdfBuilder = Future<Uint8List> Function(
   ReceiptLayout layout,
   double marginMm,
   int reprintCopy,
+  Set<String> hiddenColumns,
 );
 
 PdfPageFormat _pageFormat(ReceiptLayout layout) => switch (layout) {
+      ReceiptLayout.a3 => PdfPageFormat.a3,
       ReceiptLayout.a4 => PdfPageFormat.a4,
       ReceiptLayout.a5 => PdfPageFormat.a5,
+      ReceiptLayout.a6 => PdfPageFormat.a6,
+      ReceiptLayout.letter => PdfPageFormat.letter,
       ReceiptLayout.thermal80 =>
         PdfPageFormat(80 * PdfPageFormat.mm, 297 * PdfPageFormat.mm),
       ReceiptLayout.thermal58 =>
@@ -201,7 +208,12 @@ Future<void> _printSelection({
   final reprintIndex = next.nextReprintIndex(documentNumber);
   next = next.afterPrint(documentNumber);
   await preferencesStore?.save(next);
-  final pdf = await buildPdf(layout, clampedMargin, reprintIndex);
+  final pdf = await buildPdf(
+    layout,
+    clampedMargin,
+    reprintIndex,
+    next.hiddenInvoiceColumns,
+  );
   await _dispatchPdf(
     pdf,
     name: documentNumber,
@@ -262,6 +274,8 @@ Future<void> showInvoicePrintOptions(
   required String invoiceNumber,
   required Phase1InvoiceDocumentData Function(int reprintCopy) buildDocument,
   PrintPreferencesStore? preferencesStore,
+  List<Phase1InvoiceDocumentData> linkedInvoices = const [],
+  List<Phase1PaymentReceiptData> linkedReceipts = const [],
 }) async {
   final preferences = await _loadPreferences(preferencesStore);
   if (!context.mounted) return;
@@ -270,21 +284,58 @@ Future<void> showInvoicePrintOptions(
     documentNumber: invoiceNumber,
     preferences: preferences,
     preferencesStore: preferencesStore,
-    buildPdf: (layout, marginMm, reprintCopy) async {
+    buildPdf: (layout, marginMm, reprintCopy, hiddenColumns) async {
       final generator = await _loadGenerator();
       final data = buildDocument(reprintCopy);
+      if (linkedInvoices.isNotEmpty || linkedReceipts.isNotEmpty) {
+        final thermal = layout == ReceiptLayout.thermal80 ||
+            layout == ReceiptLayout.thermal58;
+        return generator.buildCombinedInvoicePacket(
+          invoices: [data, ...linkedInvoices],
+          receipts: linkedReceipts,
+          pageFormat: _pageFormat(layout),
+          thermal: thermal,
+          paperWidthMm: layout == ReceiptLayout.thermal58 ? 58 : 80,
+          marginMm: marginMm,
+          hiddenColumns: hiddenColumns,
+        );
+      }
       return switch (layout) {
-        ReceiptLayout.a4 => generator.buildA4InvoicePdf(data),
-        ReceiptLayout.a5 => generator.buildA5InvoicePdf(data),
+        ReceiptLayout.a3 => generator.buildA4InvoicePdf(
+            data,
+            pageFormat: PdfPageFormat.a3,
+            hiddenColumns: hiddenColumns,
+          ),
+        ReceiptLayout.a4 => generator.buildA4InvoicePdf(
+            data,
+            hiddenColumns: hiddenColumns,
+          ),
+        ReceiptLayout.a5 => generator.buildA4InvoicePdf(
+            data,
+            pageFormat: PdfPageFormat.a5,
+            hiddenColumns: hiddenColumns,
+          ),
+        ReceiptLayout.a6 => generator.buildA4InvoicePdf(
+            data,
+            pageFormat: PdfPageFormat.a6,
+            hiddenColumns: hiddenColumns,
+          ),
+        ReceiptLayout.letter => generator.buildA4InvoicePdf(
+            data,
+            pageFormat: PdfPageFormat.letter,
+            hiddenColumns: hiddenColumns,
+          ),
         ReceiptLayout.thermal80 => generator.buildThermalReceiptPdf(
             data,
             paperWidthMm: 80,
             marginMm: marginMm,
+            hiddenColumns: hiddenColumns,
           ),
         ReceiptLayout.thermal58 => generator.buildThermalReceiptPdf(
             data,
             paperWidthMm: 58,
             marginMm: marginMm,
+            hiddenColumns: hiddenColumns,
           ),
       };
     },
@@ -305,14 +356,26 @@ Future<void> printPaymentReceipt(
     documentNumber: data.receiptNumber,
     preferences: preferences,
     preferencesStore: preferencesStore,
-    buildPdf: (layout, marginMm, reprintCopy) async {
+    buildPdf: (layout, marginMm, reprintCopy, _) async {
       final generator = await _loadGenerator();
       final marked = data.withReprintCopy(reprintCopy);
       return switch (layout) {
+        ReceiptLayout.a3 => generator.buildPaymentReceiptA4Pdf(
+            marked,
+            pageFormat: PdfPageFormat.a3,
+          ),
         ReceiptLayout.a4 => generator.buildPaymentReceiptA4Pdf(marked),
         ReceiptLayout.a5 => generator.buildPaymentReceiptA4Pdf(
             marked,
             pageFormat: PdfPageFormat.a5,
+          ),
+        ReceiptLayout.a6 => generator.buildPaymentReceiptA4Pdf(
+            marked,
+            pageFormat: PdfPageFormat.a6,
+          ),
+        ReceiptLayout.letter => generator.buildPaymentReceiptA4Pdf(
+            marked,
+            pageFormat: PdfPageFormat.letter,
           ),
         ReceiptLayout.thermal80 => generator.buildPaymentReceiptPdf(
             marked,

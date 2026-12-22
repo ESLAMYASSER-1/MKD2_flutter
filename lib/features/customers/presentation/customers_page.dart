@@ -4,6 +4,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
 import '../../../data/local/phase1_db.dart';
+import '../../sales/application/invoice_balance_ledger.dart';
 import '../../sales/presentation/invoice_actions.dart';
 import '../../sales/presentation/invoice_printing.dart';
 import '../../sales/presentation/pos_returns_deposits.dart';
@@ -42,6 +43,7 @@ class _CustomersPageState extends State<CustomersPage> {
   LocalCustomer? _selected;
   int _selectedOutstanding = 0;
   List<LocalSalesInvoice> _invoices = const [];
+  Map<String, int> _openById = const {};
   List<LocalSalesReturn> _returns = const [];
   List<LocalSalesPayment> _payments = const [];
   String? _branchLabel;
@@ -100,11 +102,16 @@ class _CustomersPageState extends State<CustomersPage> {
     final payments = await _service.paymentsFor(customer.id);
     final fresh = await _service.byId(customer.id);
     final outstanding = await _service.outstandingFor(customer.id);
+    final openById = <String, int>{
+      for (final invoice in invoices)
+        invoice.id: await openAmountOf(widget.db, invoice),
+    };
     if (!mounted) return;
     setState(() {
       _selected = fresh;
       _selectedOutstanding = outstanding;
       _invoices = invoices;
+      _openById = openById;
       _returns = returns;
       _payments = payments;
     });
@@ -170,8 +177,8 @@ class _CustomersPageState extends State<CustomersPage> {
               Text('الحالة: ${invoice.status}'),
               Text(
                 'الإجمالي ${formatEgp(invoice.totalPiasters)} • '
-                'المدفوع ${formatEgp(invoice.paidPiasters)} • '
-                'المتبقي ${formatEgp(invoice.remainingPiasters)}',
+                'المدفوع عند البيع ${formatEgp(invoice.paidPiasters)} • '
+                'المتبقي ${formatEgp(_openById[invoice.id] ?? invoice.remainingPiasters)}',
               ),
               if (outstanding != null)
                 Text('المتبقي على العميل: ${formatEgp(outstanding)}'),
@@ -220,6 +227,7 @@ class _CustomersPageState extends State<CustomersPage> {
       case 'print':
         await printInvoiceDocument(
           context,
+          db: widget.db,
           invoice: invoice,
           items: items,
           products: productById,
@@ -238,6 +246,7 @@ class _CustomersPageState extends State<CustomersPage> {
           employeeId: widget.employeeId,
           isOwnerDevice: widget.isOwnerDevice,
           initialInvoice: invoice,
+          printPreferences: widget.printPreferences,
         );
         if (customer != null && mounted) {
           await _load();
@@ -336,46 +345,34 @@ class _CustomersPageState extends State<CustomersPage> {
     List<LocalSalesReturnItem> items,
     Map<String, LocalProduct> productById,
     LocalCustomer? customer,
-  ) =>
-      showInvoicePrintOptions(
-        context,
-        invoiceNumber: returnRow.returnNumber ?? returnRow.id,
-        preferencesStore: widget.printPreferences,
-        buildDocument: (reprintCopy) => Phase1InvoiceDocumentData(
-          storeName: 'مدير المتجر',
-          branchName: _branchName,
-          invoiceNumber: returnRow.returnNumber ?? returnRow.id,
-          formattedDate:
-              returnRow.clientCreatedAt?.toString().split('.').first ?? '',
-          customerName: customer?.name ?? 'عميل نقدي',
-          employeeName: _employeeName,
-          lines: [
-            for (final item in items)
-              Phase1InvoiceLine(
-                code: item.productId == null
-                    ? ''
-                    : (productById[item.productId]?.code ?? item.productId!),
-                name: item.productId == null
-                    ? ''
-                    : (productById[item.productId]?.name ?? item.productId!),
-                quantity: item.quantityThousandths / 1000,
-                unitPricePiasters: item.netUnitRefundPiasters,
-                lineTotalPiasters:
-                    (item.quantityThousandths * item.netUnitRefundPiasters +
-                            500) ~/
-                        1000,
-              ),
-          ],
-          subtotalPiasters: returnRow.totalReturnPiasters,
-          discountPiasters: 0,
-          totalPiasters: returnRow.totalReturnPiasters,
-          paidPiasters: returnRow.cashRefundPiasters,
-          remainingPiasters: returnRow.debtReducedPiasters,
-          warrantyMonths: 0,
-          reprintCopy: reprintCopy,
-          documentTitle: 'مرتجع مبيعات',
-        ),
-      );
+  ) async {
+    final original = _invoices
+        .where((invoice) => invoice.id == returnRow.originalInvoiceId)
+        .firstOrNull;
+    final openNow =
+        original == null ? null : await openAmountOf(widget.db, original);
+    if (!mounted) return;
+    await showInvoicePrintOptions(
+      context,
+      invoiceNumber: returnRow.returnNumber ?? returnRow.id,
+      preferencesStore: widget.printPreferences,
+      buildDocument: (reprintCopy) => returnDocument(
+        returnRow: returnRow,
+        items: items,
+        products: productById,
+        storeName: 'مدير المتجر',
+        branchName: _branchName,
+        employeeName: _employeeName,
+        customerName: customer?.name ?? 'عميل نقدي',
+        originalInvoiceNumber: original?.invoiceNumber,
+        customerBalancePiasters: _selectedOutstanding,
+        previousDebtPiasters:
+            openNow == null ? null : openNow + returnRow.debtReducedPiasters,
+        currentDebtPiasters: openNow,
+        reprintCopy: reprintCopy,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -550,9 +547,9 @@ class _CustomersPageState extends State<CustomersPage> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(formatEgp(invoice.totalPiasters)),
-                  if (invoice.remainingPiasters > 0)
+                  if ((_openById[invoice.id] ?? invoice.remainingPiasters) > 0)
                     Text(
-                      'متبقي ${formatEgp(invoice.remainingPiasters)}',
+                      'متبقي ${formatEgp(_openById[invoice.id] ?? invoice.remainingPiasters)}',
                       style: const TextStyle(color: Colors.red, fontSize: 12),
                     ),
                 ],

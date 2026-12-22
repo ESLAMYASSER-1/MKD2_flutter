@@ -124,7 +124,7 @@ void main() {
 
     test('rejects an unsupported paper size without writing', () async {
       await expectLater(
-        service.saveInvoiceSettings(paperSize: 'letter'),
+        service.saveInvoiceSettings(paperSize: 'b5x'),
         throwsA(isA<ValidationFailure>()),
       );
       expect(await db.select(db.localInvoiceSettings).get(), isEmpty);

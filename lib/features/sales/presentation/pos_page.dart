@@ -474,6 +474,7 @@ class _PosPageState extends State<PosPage> {
         branchId: widget.branchId,
         employeeId: widget.employeeId,
         isOwnerDevice: widget.isOwnerDevice,
+        printPreferences: widget.printPreferences,
       );
 
   Future<void> _openQuotations() => Navigator.of(context).push(
@@ -560,6 +561,7 @@ class _PosPageState extends State<PosPage> {
     if (!mounted) return;
     await printInvoiceDocument(
       context,
+      db: widget.db,
       invoice: invoice,
       items: items,
       products: productById,

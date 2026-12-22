@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/errors/failures.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/phase2_rules.dart' show addCalendarMonths;
+import 'invoice_balance_ledger.dart';
 
 class InstallmentPlanRequest {
   final String invoiceId;
@@ -89,11 +90,14 @@ class InstallmentService {
     if (invoice.customerId != request.customerId) {
       throw const ValidationFailure('الفاتورة لا تخص هذا العميل.');
     }
-    if (invoice.remainingPiasters <= 0) {
+    // The invoice itself is never rewritten by collections, so plan against
+    // its derived open amount.
+    final open = await openAmountOf(db, invoice);
+    if (open <= 0) {
       throw const ValidationFailure('الفاتورة مسددة بالكامل.');
     }
-    final total = request.totalPiasters ?? invoice.remainingPiasters;
-    if (total <= 0 || total > invoice.remainingPiasters) {
+    final total = request.totalPiasters ?? open;
+    if (total <= 0 || total > open) {
       throw const ValidationFailure('مبلغ الأقساط يجب أن يكون داخل المتبقي.');
     }
     final existing =

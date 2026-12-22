@@ -491,6 +491,71 @@ void main() {
     isOwner: isOwner,
   );
 
+  test('closing all shifts merges the extras into the earliest one',
+      () async {
+    await openShift();
+    // A leftover shift from another PC, bypassing the one-open guard.
+    await db.into(db.localCashboxShifts).insert(
+          LocalCashboxShiftsCompanion.insert(
+            id: 'S2',
+            branchId: const Value('B1'),
+            openedBy: const Value('U2'),
+            openingCashPiasters: const Value(5000),
+            openedAt: Value(t0.add(const Duration(hours: 1))),
+            ownerCashoutTotalPiasters: const Value(1000),
+          ),
+        );
+    await db.into(db.localCashboxMovements).insert(
+          LocalCashboxMovementsCompanion.insert(
+            id: 'M2',
+            branchId: const Value('B1'),
+            shiftId: const Value('S2'),
+            direction: const Value('in'),
+            amountPiasters: const Value(2000),
+            paymentMethod: const Value('cash'),
+            sourceType: const Value('sale'),
+            createdAt: Value(t0),
+          ),
+        );
+
+    final result = await service.closeAllShifts(
+      branchId: 'B1',
+      countedCashPiasters: 16000,
+      closedBy: 'U1',
+      closedAt: t0,
+      isOwnerDevice: true,
+    );
+
+    expect(result.mergedShifts, 1);
+    expect(result.close.expectedCashPiasters, 16000);
+    expect(result.close.differencePiasters, 0);
+
+    final shifts = await db.select(db.localCashboxShifts).get();
+    expect(shifts.where((s) => s.status == 'closed'), hasLength(1));
+    expect(
+      shifts.where((s) => s.status == 'merged').single.mergedIntoShiftId,
+      'S1',
+    );
+    final canonical = shifts.singleWhere((s) => s.id == 'S1');
+    expect(canonical.ownerCashoutTotalPiasters, 1000);
+
+    final movements = await db.select(db.localCashboxMovements).get();
+    expect(movements.where((m) => m.shiftId == 'S1'), hasLength(2));
+    expect(movements.every((m) => m.shiftId == 'S1'), isTrue);
+  });
+
+  test('closing all shifts with none open is rejected', () async {
+    await expectLater(
+      service.closeAllShifts(
+        branchId: 'B1',
+        countedCashPiasters: 0,
+        closedBy: 'U1',
+        closedAt: t0,
+      ),
+      throwsA(isA<ValidationFailure>()),
+    );
+  });
+
   test('expense reversal restores cash and mirrors the journal', () async {
     await openShift();
     await service.recordExpense(expense());

@@ -3,12 +3,57 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+/// One headline figure of a report (label, value and optional detail).
+class Phase1ReportMetric {
+  final String label;
+  final String value;
+  final String detail;
+
+  const Phase1ReportMetric(this.label, this.value, [this.detail = '']);
+}
+
+/// One table of a report, authored in logical (right-to-left reading) order.
+class Phase1ReportTable {
+  final String title;
+  final List<String> headers;
+  final List<List<String>> rows;
+
+  const Phase1ReportTable({
+    required this.title,
+    required this.headers,
+    required this.rows,
+  });
+}
+
+/// A printable report: header identity, metric cards and tables.
+class Phase1ReportDocumentData {
+  final String storeName;
+  final String branchName;
+  final String title;
+  final String rangeLabel;
+  final String generatedAtLabel;
+  final List<Phase1ReportMetric> metrics;
+  final List<Phase1ReportTable> tables;
+
+  const Phase1ReportDocumentData({
+    required this.storeName,
+    required this.branchName,
+    required this.title,
+    required this.rangeLabel,
+    required this.generatedAtLabel,
+    this.metrics = const [],
+    this.tables = const [],
+  });
+}
+
 class Phase1InvoiceLine {
   final String code;
   final String name;
   final double quantity;
   final int unitPricePiasters;
   final int lineTotalPiasters;
+  final int discountPiasters;
+  final int warrantyMonths;
 
   const Phase1InvoiceLine({
     required this.code,
@@ -16,7 +61,26 @@ class Phase1InvoiceLine {
     required this.quantity,
     required this.unitPricePiasters,
     required this.lineTotalPiasters,
+    this.discountPiasters = 0,
+    this.warrantyMonths = 0,
   });
+}
+
+/// Quantity without a trailing `.0` when it has no decimals (2.0 -> "2").
+String formatQuantity(double quantity) {
+  if (quantity == quantity.roundToDouble()) {
+    return quantity.round().toString();
+  }
+  return quantity.toString();
+}
+
+/// Piasters as a plain number without the currency suffix (invoice columns).
+String formatAmount(int piasters) {
+  final negative = piasters < 0;
+  final abs = piasters.abs();
+  final pounds = abs ~/ 100;
+  final rem = (abs % 100).toString().padLeft(2, '0');
+  return '${negative ? '-' : ''}$pounds.$rem';
 }
 
 class Phase1InvoiceDocumentData {
@@ -47,6 +111,16 @@ class Phase1InvoiceDocumentData {
   /// Printed heading, e.g. 'فاتورة مبيعات' or 'مرتجع مبيعات'.
   final String documentTitle;
 
+  /// Extra line under the header, e.g. the original invoice of a return.
+  final String? referenceNote;
+
+  /// Summary row captions (a return renames them to what the customer sees).
+  final String subtotalLabel;
+  final String discountLabel;
+  final String totalLabel;
+  final String paidLabel;
+  final String remainingLabel;
+
   const Phase1InvoiceDocumentData({
     required this.storeName,
     required this.branchName,
@@ -66,6 +140,12 @@ class Phase1InvoiceDocumentData {
     this.currentBalancePiasters,
     this.customerCreditPiasters = 0,
     this.documentTitle = 'فاتورة مبيعات',
+    this.referenceNote,
+    this.subtotalLabel = 'المجموع الفرعي',
+    this.discountLabel = 'الخصم',
+    this.totalLabel = 'الإجمالي',
+    this.paidLabel = 'المدفوع',
+    this.remainingLabel = 'المتبقي',
   });
 
   bool get isReprint => reprintCopy > 0;
@@ -79,11 +159,11 @@ class Phase1InvoiceDocumentData {
     if (previous == null && current == null) return const [];
     if (previous != null && current != null && previous != current) {
       return [
-        'الرصيد السابق: ${formatEgp(previous)}',
-        'الرصيد الحالي: ${formatEgp(current)}',
+        'الرصيد السابق: ${formatAmount(previous)}',
+        'الرصيد الحالي: ${formatAmount(current)}',
       ];
     }
-    return ['رصيد العميل: ${formatEgp(current ?? previous!)}'];
+    return ['رصيد العميل: ${formatAmount(current ?? previous!)}'];
   }
 }
 
@@ -236,11 +316,17 @@ class Phase1ArabicPdfGenerator {
     );
   }
 
+  /// When [into] is given the page is appended to that document and no bytes
+  /// are returned (used to print an invoice together with its linked
+  /// receipts/returns as one PDF).
   Future<Uint8List> buildA4InvoicePdf(
     Phase1InvoiceDocumentData data, {
     PdfPageFormat pageFormat = PdfPageFormat.a4,
+    Set<String> hiddenColumns = const {},
+    pw.Document? into,
   }) async {
-    final doc = pw.Document(theme: _theme);
+    bool show(String columnId) => !hiddenColumns.contains(columnId);
+    final doc = into ?? pw.Document(theme: _theme);
     // A5 (and narrower) needs tighter margins and smaller type: the A4 metrics
     // look oversized and crowd the table on a half-size sheet.
     final compact = pageFormat.width < 500;
@@ -319,14 +405,16 @@ class Phase1ArabicPdfGenerator {
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Text(
-                      'العميل: ${data.customerName}',
-                      style: pw.TextStyle(fontSize: bodyFont),
-                    ),
-                    pw.Text(
-                      'الموظف: ${data.employeeName}',
-                      style: pw.TextStyle(fontSize: bodyFont),
-                    ),
+                    if (show('customer'))
+                      pw.Text(
+                        'العميل: ${data.customerName}',
+                        style: pw.TextStyle(fontSize: bodyFont),
+                      ),
+                    if (show('employee'))
+                      pw.Text(
+                        'الموظف: ${data.employeeName}',
+                        style: pw.TextStyle(fontSize: bodyFont),
+                      ),
                   ],
                 ),
                 for (final label in data.balanceLabels)
@@ -334,6 +422,14 @@ class Phase1ArabicPdfGenerator {
                     padding: const pw.EdgeInsets.only(top: 2),
                     child: pw.Text(
                       label,
+                      style: pw.TextStyle(fontSize: bodyFont),
+                    ),
+                  ),
+                if (data.referenceNote != null)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(top: 2),
+                    child: pw.Text(
+                      data.referenceNote!,
                       style: pw.TextStyle(fontSize: bodyFont),
                     ),
                   ),
@@ -371,10 +467,6 @@ class Phase1ArabicPdfGenerator {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'الضمان: ${data.warrantyMonths} شهراً من تاريخ الفاتورة.',
-                    style: pw.TextStyle(fontSize: footerFont),
-                  ),
-                  pw.Text(
                     'صفحة ${context.pageNumber} من ${context.pagesCount}',
                     style: pw.TextStyle(fontSize: footerFont - 1),
                   ),
@@ -384,82 +476,11 @@ class Phase1ArabicPdfGenerator {
           );
         },
         build: (context) => [
-          pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey400),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(1.2),
-              1: pw.FlexColumnWidth(1.2),
-              2: pw.FlexColumnWidth(0.75),
-              3: pw.FlexColumnWidth(2.8),
-              4: pw.FlexColumnWidth(1.3),
-              5: pw.FlexColumnWidth(0.55),
-            },
-            children: [
-              pw.TableRow(
-                repeat: true,
-                decoration: const pw.BoxDecoration(color: PdfColors.grey200),
-                children: [
-                  _tableHeader('الإجمالي',
-                      fontSize: bodyFont, padding: cellPadding),
-                  _tableHeader('سعر الوحدة',
-                      fontSize: bodyFont, padding: cellPadding),
-                  _tableHeader('الكمية',
-                      fontSize: bodyFont, padding: cellPadding),
-                  _tableHeader('الصنف',
-                      fontSize: bodyFont, padding: cellPadding),
-                  _tableHeader('الكود',
-                      fontSize: bodyFont, padding: cellPadding),
-                  _tableHeader('م', fontSize: bodyFont, padding: cellPadding),
-                ],
-              ),
-              for (var i = 0; i < data.lines.length; i++)
-                pw.TableRow(
-                  children: [
-                    _tableCell(
-                      pw.Text(
-                        formatEgp(data.lines[i].lineTotalPiasters),
-                        style: pw.TextStyle(fontSize: bodyFont),
-                      ),
-                      padding: cellPadding,
-                    ),
-                    _tableCell(
-                      pw.Text(
-                        formatEgp(data.lines[i].unitPricePiasters),
-                        style: pw.TextStyle(fontSize: bodyFont),
-                      ),
-                      padding: cellPadding,
-                    ),
-                    _tableCell(
-                      _ltrText(
-                        data.lines[i].quantity.toString(),
-                        style: pw.TextStyle(fontSize: bodyFont),
-                      ),
-                      padding: cellPadding,
-                    ),
-                    _tableCell(
-                      pw.Text(
-                        data.lines[i].name,
-                        style: pw.TextStyle(fontSize: bodyFont),
-                      ),
-                      padding: cellPadding,
-                    ),
-                    _tableCell(
-                      _ltrText(
-                        data.lines[i].code,
-                        style: pw.TextStyle(fontSize: bodyFont),
-                      ),
-                      padding: cellPadding,
-                    ),
-                    _tableCell(
-                      _ltrText(
-                        '${i + 1}',
-                        style: pw.TextStyle(fontSize: bodyFont),
-                      ),
-                      padding: cellPadding,
-                    ),
-                  ],
-                ),
-            ],
+          _buildInvoiceTable(
+            data: data,
+            show: show,
+            bodyFont: bodyFont,
+            cellPadding: cellPadding,
           ),
           pw.SizedBox(height: compact ? 10 : 16),
           pw.Align(
@@ -474,36 +495,36 @@ class Phase1ArabicPdfGenerator {
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
                   _summaryRow(
-                    'المجموع الفرعي',
-                    formatEgp(data.subtotalPiasters),
+                    data.subtotalLabel,
+                    formatAmount(data.subtotalPiasters),
                     fontSize: summaryFont,
                   ),
                   _summaryRow(
-                    'الخصم',
-                    formatEgp(data.discountPiasters),
+                    data.discountLabel,
+                    formatAmount(data.discountPiasters),
                     fontSize: summaryFont,
                   ),
                   pw.Divider(),
                   _summaryRow(
-                    'الإجمالي',
-                    formatEgp(data.totalPiasters),
+                    data.totalLabel,
+                    formatAmount(data.totalPiasters),
                     bold: true,
                     fontSize: summaryFont,
                   ),
                   _summaryRow(
-                    'المدفوع',
-                    formatEgp(data.paidPiasters),
+                    data.paidLabel,
+                    formatAmount(data.paidPiasters),
                     fontSize: summaryFont,
                   ),
                   _summaryRow(
-                    'المتبقي',
-                    formatEgp(data.remainingPiasters),
+                    data.remainingLabel,
+                    formatAmount(data.remainingPiasters),
                     fontSize: summaryFont,
                   ),
                   if (data.customerCreditPiasters > 0)
                     _summaryRow(
                       'من رصيد العميل',
-                      formatEgp(data.customerCreditPiasters),
+                      formatAmount(data.customerCreditPiasters),
                       fontSize: summaryFont,
                     ),
                 ],
@@ -514,7 +535,107 @@ class Phase1ArabicPdfGenerator {
       ),
     );
 
-    return doc.save();
+    return into == null ? doc.save() : Uint8List(0);
+  }
+
+  /// Invoice lines table with the optional columns filtered out.
+  pw.Widget _buildInvoiceTable({
+    required Phase1InvoiceDocumentData data,
+    required bool Function(String) show,
+    required double bodyFont,
+    required double cellPadding,
+  }) {
+    final style = pw.TextStyle(fontSize: bodyFont);
+    final columns = <(String, pw.Widget Function(int), double)>[
+      if (show('line_total'))
+        (
+          'الإجمالي',
+          (i) => pw.Text(formatAmount(data.lines[i].lineTotalPiasters),
+              style: style),
+          1.2,
+        ),
+      if (show('discount'))
+        (
+          'الخصم',
+          (i) => pw.Text(
+            data.lines[i].discountPiasters == 0
+                ? '-'
+                : formatAmount(data.lines[i].discountPiasters),
+            style: style,
+          ),
+          0.9,
+        ),
+      if (show('unit_price'))
+        (
+          'سعر الوحدة',
+          (i) => pw.Text(formatAmount(data.lines[i].unitPricePiasters),
+              style: style),
+          1.3,
+        ),
+      if (show('quantity'))
+        (
+          'الكمية',
+          (i) => _ltrText(formatQuantity(data.lines[i].quantity),
+              style: style),
+          0.75,
+        ),
+      (
+        'الصنف',
+        (i) => pw.Text(data.lines[i].name, style: style),
+        2.8,
+      ),
+      if (show('warranty'))
+        (
+          'ضمان',
+          (i) => _ltrText(
+            data.lines[i].warrantyMonths == 0
+                ? '-'
+                : '${data.lines[i].warrantyMonths}',
+            style: style,
+          ),
+          0.6,
+        ),
+      if (show('code'))
+        (
+          'الكود',
+          (i) => _ltrText(data.lines[i].code, style: style),
+          1.2,
+        ),
+      if (show('index'))
+        (
+          'م',
+          (i) => _ltrText('${i + 1}', style: style),
+          0.55,
+        ),
+    ];
+    return pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey400),
+      columnWidths: {
+        for (var c = 0; c < columns.length; c++)
+          c: pw.FlexColumnWidth(columns[c].$3),
+      },
+      children: [
+        pw.TableRow(
+          repeat: true,
+          decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+          children: [
+            for (final column in columns)
+              _tableHeader(
+                column.$1,
+                fontSize: bodyFont,
+                padding: cellPadding,
+              ),
+          ],
+        ),
+        for (var i = 0; i < data.lines.length; i++)
+          pw.TableRow(
+            children: [
+              for (final column in columns)
+                _tableCell(column.$2(i), padding: cellPadding),
+            ],
+          ),
+      ],
+    );
   }
 
   pw.Widget _tableHeader(
@@ -549,8 +670,11 @@ class Phase1ArabicPdfGenerator {
     Phase1InvoiceDocumentData data, {
     required double paperWidthMm,
     double marginMm = 3,
+    Set<String> hiddenColumns = const {},
+    pw.Document? into,
   }) async {
-    final doc = pw.Document(theme: _theme);
+    bool show(String columnId) => !hiddenColumns.contains(columnId);
+    final doc = into ?? pw.Document(theme: _theme);
     final format = PdfPageFormat(
       paperWidthMm * PdfPageFormat.mm,
       double.infinity,
@@ -583,13 +707,12 @@ class Phase1ArabicPdfGenerator {
                     style: pw.TextStyle(fontSize: baseSize),
                   ),
                 ),
-                if (data.documentTitle != 'فاتورة مبيعات')
-                  pw.Center(
-                    child: pw.Text(
-                      data.documentTitle,
-                      style: pw.TextStyle(font: boldFont, fontSize: baseSize),
-                    ),
+                pw.Center(
+                  child: pw.Text(
+                    data.documentTitle,
+                    style: pw.TextStyle(font: boldFont, fontSize: baseSize),
                   ),
+                ),
                 pw.Divider(thickness: 0.5),
                 pw.Align(
                   alignment: pw.Alignment.centerRight,
@@ -599,7 +722,16 @@ class Phase1ArabicPdfGenerator {
                   alignment: pw.Alignment.centerRight,
                   child: _rtlLabelLtrValue('التاريخ:', data.formattedDate, fontSize: baseSize),
                 ),
-                pw.Text('العميل: ${data.customerName}', style: pw.TextStyle(fontSize: baseSize)),
+                if (data.referenceNote != null)
+                  pw.Align(
+                    alignment: pw.Alignment.centerRight,
+                    child: pw.Text(
+                      data.referenceNote!,
+                      style: pw.TextStyle(fontSize: baseSize),
+                    ),
+                  ),
+                if (show('customer'))
+                  pw.Text('العميل: ${data.customerName}', style: pw.TextStyle(fontSize: baseSize)),
                 for (final label in data.balanceLabels)
                   pw.Text(label, style: pw.TextStyle(fontSize: baseSize)),
                 pw.Divider(thickness: 0.5),
@@ -607,10 +739,11 @@ class Phase1ArabicPdfGenerator {
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
-                      _ltrText(
-                        '${i + 1}.',
-                        style: pw.TextStyle(font: boldFont, fontSize: baseSize),
-                      ),
+                      if (show('index'))
+                        _ltrText(
+                          '${i + 1}.',
+                          style: pw.TextStyle(font: boldFont, fontSize: baseSize),
+                        ),
                       pw.SizedBox(width: 4),
                       pw.Expanded(
                         child: pw.Text(
@@ -619,42 +752,58 @@ class Phase1ArabicPdfGenerator {
                           textAlign: pw.TextAlign.right,
                         ),
                       ),
-                      pw.SizedBox(width: 4),
-                      _ltrText(
-                        data.lines[i].code,
-                        style: pw.TextStyle(font: regularFont, fontSize: baseSize - 0.5),
-                      ),
+                      if (show('code')) ...[
+                        pw.SizedBox(width: 4),
+                        _ltrText(
+                          data.lines[i].code,
+                          style: pw.TextStyle(font: regularFont, fontSize: baseSize - 0.5),
+                        ),
+                      ],
                     ],
                   ),
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
-                      _ltrText(
-                        '${data.lines[i].quantity} × ${(data.lines[i].unitPricePiasters / 100).toStringAsFixed(2)}',
-                        style: pw.TextStyle(fontSize: baseSize - 0.5),
-                      ),
-                      pw.Text(
-                        formatEgp(data.lines[i].lineTotalPiasters),
-                        style: pw.TextStyle(fontSize: baseSize - 0.5),
-                      ),
+                      if (show('quantity') || show('unit_price'))
+                        _ltrText(
+                          '${show('quantity') ? formatQuantity(data.lines[i].quantity) : ''}'
+                          '${show('quantity') && show('unit_price') ? ' × ' : ''}'
+                          '${show('unit_price') ? formatAmount(data.lines[i].unitPricePiasters) : ''}',
+                          style: pw.TextStyle(fontSize: baseSize - 0.5),
+                        ),
+                      if (show('line_total'))
+                        pw.Text(
+                          formatAmount(data.lines[i].lineTotalPiasters),
+                          style: pw.TextStyle(fontSize: baseSize - 0.5),
+                        ),
                     ],
                   ),
+                  if (show('discount') && data.lines[i].discountPiasters > 0)
+                    _ltrText(
+                      'خصم ${formatAmount(data.lines[i].discountPiasters)}',
+                      style: pw.TextStyle(fontSize: baseSize - 0.5),
+                    ),
+                  if (show('warranty') && data.lines[i].warrantyMonths > 0)
+                    _ltrText(
+                      'ضمان ${data.lines[i].warrantyMonths} شهر',
+                      style: pw.TextStyle(fontSize: baseSize - 0.5),
+                    ),
                   pw.SizedBox(height: 3),
                 ],
                 pw.Divider(thickness: 0.5),
-                _summaryRow('الإجمالي', formatEgp(data.totalPiasters), bold: true, fontSize: baseSize + 1),
-                _summaryRow('المدفوع', formatEgp(data.paidPiasters), fontSize: baseSize),
-                _summaryRow('المتبقي', formatEgp(data.remainingPiasters), fontSize: baseSize),
+                _summaryRow(data.totalLabel, formatAmount(data.totalPiasters), bold: true, fontSize: baseSize + 1),
+                _summaryRow(data.paidLabel, formatAmount(data.paidPiasters), fontSize: baseSize),
+                _summaryRow(data.remainingLabel, formatAmount(data.remainingPiasters), fontSize: baseSize),
                 if (data.customerCreditPiasters > 0)
                   _summaryRow(
                     'من رصيد العميل',
-                    formatEgp(data.customerCreditPiasters),
+                    formatAmount(data.customerCreditPiasters),
                     fontSize: baseSize,
                   ),
                 pw.SizedBox(height: 6),
                 pw.Center(
                   child: pw.Text(
-                    'ضمان ${data.warrantyMonths} شهر - شكراً لتعاملكم معنا',
+                    'شكراً لتعاملكم معنا',
                     style: pw.TextStyle(fontSize: baseSize - 0.5),
                   ),
                 ),
@@ -665,15 +814,16 @@ class Phase1ArabicPdfGenerator {
       ),
     );
 
-    return doc.save();
+    return into == null ? doc.save() : Uint8List(0);
   }
 
   /// A4/A5 customer-payment (collection) receipt.
   Future<Uint8List> buildPaymentReceiptA4Pdf(
     Phase1PaymentReceiptData data, {
     PdfPageFormat pageFormat = PdfPageFormat.a4,
+    pw.Document? into,
   }) async {
-    final doc = pw.Document(theme: _theme);
+    final doc = into ?? pw.Document(theme: _theme);
     final compact = pageFormat.width < 500;
     final margin = compact ? 16.0 : 28.0;
     final base = compact ? 10.0 : 12.0;
@@ -829,15 +979,17 @@ class Phase1ArabicPdfGenerator {
       ),
     );
 
-    return doc.save();
+    return into == null ? doc.save() : Uint8List(0);
   }
 
   /// Thermal customer-payment (collection) receipt.
-  Future<Uint8List> buildPaymentReceiptPdf(    Phase1PaymentReceiptData data, {
+  Future<Uint8List> buildPaymentReceiptPdf(
+    Phase1PaymentReceiptData data, {
     double paperWidthMm = 80,
     double marginMm = 3,
+    pw.Document? into,
   }) async {
-    final doc = pw.Document(theme: _theme);
+    final doc = into ?? pw.Document(theme: _theme);
     final format = PdfPageFormat(
       paperWidthMm * PdfPageFormat.mm,
       double.infinity,
@@ -936,6 +1088,183 @@ class Phase1ArabicPdfGenerator {
       ),
     );
 
+    return into == null ? doc.save() : Uint8List(0);
+  }
+
+  /// One PDF holding an invoice followed by its linked receipts/returns.
+  ///
+  /// All pages share one paper family: [pageFormat] for the A4-style layouts
+  /// or [paperWidthMm]/[marginMm] for thermal ones.
+  Future<Uint8List> buildCombinedInvoicePacket({
+    required List<Phase1InvoiceDocumentData> invoices,
+    required List<Phase1PaymentReceiptData> receipts,
+    PdfPageFormat pageFormat = PdfPageFormat.a4,
+    bool thermal = false,
+    double paperWidthMm = 80,
+    double marginMm = 3,
+    Set<String> hiddenColumns = const {},
+  }) async {
+    final doc = pw.Document(theme: _theme);
+    for (final invoice in invoices) {
+      if (thermal) {
+        await buildThermalReceiptPdf(
+          invoice,
+          paperWidthMm: paperWidthMm,
+          marginMm: marginMm,
+          hiddenColumns: hiddenColumns,
+          into: doc,
+        );
+      } else {
+        await buildA4InvoicePdf(
+          invoice,
+          pageFormat: pageFormat,
+          hiddenColumns: hiddenColumns,
+          into: doc,
+        );
+      }
+    }
+    for (final receipt in receipts) {
+      if (thermal) {
+        await buildPaymentReceiptPdf(
+          receipt,
+          paperWidthMm: paperWidthMm,
+          marginMm: marginMm,
+          into: doc,
+        );
+      } else {
+        await buildPaymentReceiptA4Pdf(receipt, pageFormat: pageFormat, into: doc);
+      }
+    }
+    return doc.save();
+  }
+
+  /// A4 Owner report: identity header, metric cards and paginated tables.
+  Future<Uint8List> buildReportA4Pdf(Phase1ReportDocumentData data) async {
+    final doc = pw.Document(theme: _theme);
+    final base = 10.0;
+    pw.Widget rtl(pw.Widget child) => pw.Directionality(
+          textDirection: pw.TextDirection.rtl,
+          child: child,
+        );
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        footer: (context) => pw.Center(
+          child: pw.Text(
+            'صفحة ${context.pageNumber} من ${context.pagesCount}',
+            style: pw.TextStyle(fontSize: 8),
+          ),
+        ),
+        build: (context) => [
+          rtl(
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      data.storeName,
+                      style: pw.TextStyle(
+                        font: boldFont,
+                        fontSize: base + 6,
+                      ),
+                    ),
+                    pw.Text(
+                      'الفرع: ${data.branchName}',
+                      style: pw.TextStyle(fontSize: base),
+                    ),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      data.title,
+                      style: pw.TextStyle(
+                        font: boldFont,
+                        fontSize: base + 4,
+                      ),
+                    ),
+                    pw.Text(
+                      'الفترة: ${data.rangeLabel}',
+                      style: pw.TextStyle(fontSize: base),
+                    ),
+                    pw.Text(
+                      'تاريخ الطباعة: ${data.generatedAtLabel}',
+                      style: pw.TextStyle(fontSize: base),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          pw.Divider(),
+          if (data.metrics.isNotEmpty)
+            rtl(
+              pw.Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final metric in data.metrics)
+                    pw.Container(
+                      width: 150,
+                      padding: const pw.EdgeInsets.all(6),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: PdfColors.grey400),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            metric.label,
+                            style: pw.TextStyle(fontSize: base - 2),
+                          ),
+                          pw.Text(
+                            metric.value,
+                            style: pw.TextStyle(
+                              font: boldFont,
+                              fontSize: base + 1,
+                            ),
+                          ),
+                          if (metric.detail.isNotEmpty)
+                            pw.Text(
+                              metric.detail,
+                              style: pw.TextStyle(fontSize: base - 3),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          for (final table in data.tables) ...[
+            pw.SizedBox(height: 12),
+            rtl(
+              pw.Text(
+                table.title,
+                style: pw.TextStyle(font: boldFont, fontSize: base + 1),
+              ),
+            ),
+            pw.SizedBox(height: 4),
+            pw.TableHelper.fromTextArray(
+              // Authored RTL: the first logical column renders rightmost.
+              headers: table.headers.reversed.toList(),
+              data: [for (final row in table.rows) row.reversed.toList()],
+              headerStyle: pw.TextStyle(font: boldFont, fontSize: base - 1),
+              cellStyle: pw.TextStyle(font: regularFont, fontSize: base - 1),
+              headerDecoration:
+                  const pw.BoxDecoration(color: PdfColors.grey300),
+              cellAlignment: pw.Alignment.centerRight,
+              headerAlignment: pw.Alignment.centerRight,
+            ),
+          ],
+        ],
+      ),
+    );
     return doc.save();
   }
 

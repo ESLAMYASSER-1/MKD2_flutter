@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_manager/data/local/phase1_db.dart';
+import 'package:shop_manager/features/sales/application/invoice_balance_ledger.dart';
 import 'package:shop_manager/features/sales/application/pos_credit_payment_service.dart';
 
 void main() {
@@ -65,8 +66,11 @@ void main() {
 
     final invoices = await db.select(db.localSalesInvoices).get();
     final byId = {for (final invoice in invoices) invoice.id: invoice};
-    expect(byId['INV-1']!.remainingPiasters, 0);
-    expect(byId['INV-2']!.remainingPiasters, 2000);
+    // The invoices are immutable documents; the allocation is the link.
+    expect(byId['INV-1']!.remainingPiasters, 3000);
+    expect(byId['INV-2']!.remainingPiasters, 4000);
+    expect(await openAmountOf(db, byId['INV-1']!), 0);
+    expect(await openAmountOf(db, byId['INV-2']!), 2000);
 
     final allocations = await db.select(db.localPaymentAllocations).get();
     expect(allocations, hasLength(2));

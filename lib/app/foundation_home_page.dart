@@ -387,6 +387,9 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                                                           session.userId,
                                                       isOwner:
                                                           session.isOwner,
+                                                      printPreferences:
+                                                          _controller
+                                                              .printPreferences,
                                                     )
                                                   : _PlaceholderSection(
                                                       route: selected,
@@ -460,6 +463,23 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
             ),
           ],
         ),
+        if (_controller.syncProgress != null) ...[
+          const SizedBox(height: 12),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(
+              begin: 0,
+              end: _controller.syncProgress!.fraction,
+            ),
+            duration: const Duration(milliseconds: 250),
+            builder: (context, value, _) =>
+                LinearProgressIndicator(value: value),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _controller.syncProgress!.label,
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
         if (_controller.error != null) ...[
           const SizedBox(height: 8),
           Text(

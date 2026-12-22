@@ -267,6 +267,35 @@ class _TreasuryPageState extends State<TreasuryPage> {
     }
   }
 
+  Future<void> _closeAllShifts() async {
+    final summary = _summary;
+    if (summary == null) return;
+    final draft = await showDialog<_CloseShiftDraft>(
+      context: context,
+      builder: (_) => _CloseShiftDialog(summary: summary),
+    );
+    if (draft == null || !mounted) return;
+    try {
+      final result = await _service.closeAllShifts(
+        branchId: widget.branchId,
+        countedCashPiasters: draft.countedCashPiasters,
+        closedBy: widget.employeeId,
+        closedAt: DateTime.now().toUtc(),
+        isOwnerDevice: widget.isOwnerDevice,
+        unsyncedPcsAcknowledged: draft.acknowledged,
+      );
+      if (!mounted) return;
+      _showMessage(
+        'تم إغلاق كل الورديات'
+        '${result.mergedShifts > 0 ? ' (دُمجت ${result.mergedShifts})' : ''}'
+        '${result.close.differencePiasters == 0 ? '' : ' • الفرق ${formatEgp(result.close.differencePiasters)}'}',
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
   Future<void> _addExpense() async {
     final draft = await showDialog<_ExpenseDraft>(
       context: context,
@@ -563,10 +592,24 @@ class _TreasuryPageState extends State<TreasuryPage> {
                               style: theme.textTheme.titleMedium,
                             ),
                           ),
-                          OutlinedButton.icon(
-                            onPressed: _closeShift,
-                            icon: const Icon(Icons.lock_outline),
-                            label: const Text('إغلاق الوردية'),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: _closeShift,
+                                icon: const Icon(Icons.lock_outline),
+                                label: const Text('إغلاق الوردية'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _closeAllShifts,
+                                icon: const Icon(Icons.lock_reset),
+                                label: Text(
+                                  'إغلاق كل الورديات'
+                                  '${_shifts.where((s) => s.status == 'open').length > 1 ? ' (${_shifts.where((s) => s.status == 'open').length})' : ''}',
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),

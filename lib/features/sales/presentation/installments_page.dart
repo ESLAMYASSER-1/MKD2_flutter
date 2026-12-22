@@ -5,6 +5,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../data/local/phase1_db.dart';
 import '../application/installment_service.dart';
+import '../application/invoice_balance_ledger.dart';
 
 /// Installment plans of the branch: pending rows (overdue highlighted) and a
 /// plan dialog over an invoice's remaining amount. Collections are allocated
@@ -77,88 +78,93 @@ class _InstallmentsPageState extends State<InstallmentsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final now = DateTime.now().toUtc();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text('الأقساط', style: theme.textTheme.headlineSmall),
-              ),
-              ElevatedButton.icon(
-                onPressed: _createPlan,
-                icon: const Icon(Icons.calendar_month_outlined),
-                label: const Text('خطة أقساط'),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                tooltip: 'تحديث',
-                icon: const Icon(Icons.refresh),
-                onPressed: _loading ? null : _load,
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            'التحصيل من شاشة «تحصيل» يوزع تلقائياً على أقساط الفاتورة بالأقدم أولاً.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _rows.isEmpty
-              ? const Center(child: Text('لا توجد أقساط مستحقة.'))
-              : ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _rows.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final row = _rows[index];
-                    final overdue =
-                        row.dueDate != null &&
-                        row.dueDate!.isBefore(now) &&
-                        InstallmentService.remainingOf(row) > 0;
-                    return ListTile(
-                      leading: Icon(
-                        overdue
-                            ? Icons.event_busy_outlined
-                            : Icons.event_available_outlined,
-                        color: overdue ? theme.colorScheme.error : null,
-                      ),
-                      title: Text(
-                        '${_customerNames[row.customerId] ?? row.customerId ?? ''} • '
-                        '${row.invoiceId == null ? '' : _invoiceNumbers[row.invoiceId] ?? row.invoiceId}',
-                      ),
-                      subtitle: Text(
-                        'قسط ${row.installmentNo} • '
-                        'استحقاق ${_dateLabel(row.dueDate)}'
-                        '${overdue ? ' • متأخر' : ''}',
-                      ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            formatEgp(InstallmentService.remainingOf(row)),
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            'من ${formatEgp(row.amountPiasters)}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+    return Scaffold(
+      appBar: AppBar(title: const Text('الأقساط')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('الأقساط', style: theme.textTheme.headlineSmall),
                 ),
-        ),
-      ],
+                ElevatedButton.icon(
+                  onPressed: _createPlan,
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: const Text('خطة أقساط'),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'تحديث',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _loading ? null : _load,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              'التحصيل من شاشة «تحصيل» يوزع تلقائياً على أقساط الفاتورة بالأقدم أولاً.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _rows.isEmpty
+                ? const Center(child: Text('لا توجد أقساط مستحقة.'))
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _rows.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final row = _rows[index];
+                      final overdue =
+                          row.dueDate != null &&
+                          row.dueDate!.isBefore(now) &&
+                          InstallmentService.remainingOf(row) > 0;
+                      return ListTile(
+                        leading: Icon(
+                          overdue
+                              ? Icons.event_busy_outlined
+                              : Icons.event_available_outlined,
+                          color: overdue ? theme.colorScheme.error : null,
+                        ),
+                        title: Text(
+                          '${_customerNames[row.customerId] ?? row.customerId ?? ''} • '
+                          '${row.invoiceId == null ? '' : _invoiceNumbers[row.invoiceId] ?? row.invoiceId}',
+                        ),
+                        subtitle: Text(
+                          'قسط ${row.installmentNo} • '
+                          'استحقاق ${_dateLabel(row.dueDate)}'
+                          '${overdue ? ' • متأخر' : ''}',
+                        ),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              formatEgp(InstallmentService.remainingOf(row)),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              'من ${formatEgp(row.amountPiasters)}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -220,14 +226,15 @@ class _InstallmentPlanDialogState extends State<_InstallmentPlanDialog> {
       _invoices = const [];
     });
     if (customerId == null) return;
-    final invoices =
-        await (widget.db.select(widget.db.localSalesInvoices)..where(
-              (t) =>
-                  t.customerId.equals(customerId) &
-                  t.remainingPiasters.isBiggerThanValue(0) &
-                  t.status.equals('posted'),
-            ))
-            .get();
+    final all = await (widget.db.select(widget.db.localSalesInvoices)..where(
+          (t) =>
+              t.customerId.equals(customerId) & t.status.equals('posted'),
+        ))
+        .get();
+    final invoices = <LocalSalesInvoice>[];
+    for (final invoice in all) {
+      if (await openAmountOf(widget.db, invoice) > 0) invoices.add(invoice);
+    }
     if (!mounted) return;
     setState(() {
       _invoices = invoices;
@@ -291,6 +298,7 @@ class _InstallmentPlanDialogState extends State<_InstallmentPlanDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DropdownButtonFormField<String>(
+                key: const ValueKey('plan-customer'),
                 initialValue: _customerId,
                 decoration: const InputDecoration(
                   labelText: 'العميل',
@@ -307,6 +315,7 @@ class _InstallmentPlanDialogState extends State<_InstallmentPlanDialog> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                key: const ValueKey('plan-invoice'),
                 initialValue: _invoiceId,
                 decoration: const InputDecoration(
                   labelText: 'الفاتورة (بها متبقٍ)',

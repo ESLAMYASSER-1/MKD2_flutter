@@ -8,6 +8,7 @@ import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
 import 'installment_service.dart';
+import 'invoice_balance_ledger.dart';
 
 class CreditPaymentException implements Exception {
   final String messageAr;
@@ -92,19 +93,22 @@ class PosCreditPaymentService {
       throw const CreditPaymentException('العميل غير موجود.');
     }
 
-    final openInvoices = await (db.select(db.localSalesInvoices)
+    // The original invoice is never rewritten: its open amount is derived from
+    // the allocations and returns, so allocate against that.
+    final customerInvoices = await (db.select(db.localSalesInvoices)
           ..where((t) =>
               t.customerId.equals(request.customerId) &
-              t.remainingPiasters.isBiggerThanValue(0) &
               t.status.equals('posted'))
           ..orderBy([(t) => OrderingTerm.asc(t.clientCreatedAt)]))
         .get();
 
     var left = request.amountPiasters;
     final allocations = <(String invoiceId, int amount)>[];
-    for (final invoice in openInvoices) {
+    for (final invoice in customerInvoices) {
       if (left <= 0) break;
-      final take = min(left, invoice.remainingPiasters);
+      final open = await openAmountOf(db, invoice);
+      if (open <= 0) continue;
+      final take = min(left, open);
       allocations.add((invoice.id, take));
       left -= take;
     }
@@ -175,21 +179,8 @@ class PosCreditPaymentService {
                 createdAt: Value(request.clientCreatedAt.toUtc()),
               ),
             );
-        final invoice = await (db.select(db.localSalesInvoices)
-              ..where((t) => t.id.equals(invoiceId)))
-            .getSingle();
-        await (db.update(db.localSalesInvoices)
-              ..where((t) => t.id.equals(invoiceId)))
-            .write(
-          LocalSalesInvoicesCompanion(
-            remainingPiasters:
-                Value(max(0, invoice.remainingPiasters - amount)),
-            // A collection settles the invoice too: keep paid + remaining =
-            // total so a later return refunds the whole settled amount.
-            paidPiasters: Value(invoice.paidPiasters + amount),
-          ),
-        );
-        // Keep the invoice's installment plan in step with the collection.
+        // The invoice row is left untouched (immutable document); the
+        // allocation above is the link. Keep its installment plan in step.
         await InstallmentService(db: db, newId: newId).allocateForInvoice(
           invoiceId: invoiceId,
           amountPiasters: amount,

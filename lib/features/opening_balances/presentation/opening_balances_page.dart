@@ -253,12 +253,18 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (!widget.isOwner) {
-      return const Center(
-        child: Text('شاشة الأرصدة الافتتاحية خاصة بالمالك فقط.'),
+      return Scaffold(
+        appBar: AppBar(title: const Text('الأرصدة الافتتاحية')),
+        body: const Center(
+          child: Text('شاشة الأرصدة الافتتاحية خاصة بالمالك فقط.'),
+        ),
       );
     }
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return Scaffold(
+        appBar: AppBar(title: const Text('الأرصدة الافتتاحية')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
     }
 
     final request = _buildRequest();
@@ -272,45 +278,47 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              Text('الأرصدة الافتتاحية', style: theme.textTheme.titleLarge),
-              const SizedBox(width: 8),
-              Text(
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('الأرصدة الافتتاحية'),
+        actions: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: Text(
                 'فرع ${widget.branchId}',
                 style: theme.textTheme.bodySmall,
               ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'تحديث',
-                onPressed: _load,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: _entryPanel(theme, preview, previewError),
-                ),
-                const SizedBox(width: 16),
-                Expanded(flex: 2, child: _postedPanel(theme)),
-              ],
             ),
           ),
-        ),
-      ],
+          IconButton(
+            tooltip: 'تحديث',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: _entryPanel(theme, preview, previewError),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 2, child: _postedPanel(theme)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -53,6 +53,19 @@ class SyncRunReport {
   const SyncRunReport({required this.push, required this.pulls});
 }
 
+/// Live progress of a sync run: [value] is a 0..1 fraction of the whole run
+/// (push rows + pull tables), or null for an indeterminate step.
+class SyncProgress {
+  final String label;
+  final double? value;
+
+  const SyncProgress({required this.label, this.value});
+
+  bool get indeterminate => value == null;
+
+  double get fraction => (value ?? 0).clamp(0.0, 1.0);
+}
+
 /// Outbox push + incremental pull worker.
 ///
 /// Push preserves dependency order: an entry whose dependency was rejected is
@@ -67,6 +80,10 @@ class SyncEngine {
   final SyncConflictSink? conflictSink;
   final int pullBatchSize;
   final int maxPullPagesPerTable;
+
+  /// How many applied rows between two progress callbacks (keeps the bar
+  /// moving without flooding the UI).
+  final int progressEveryRows;
   final DateTime Function() nowUtc;
 
   SyncEngine({
@@ -74,15 +91,19 @@ class SyncEngine {
     required this.transport,
     required this.appliers,
     this.conflictSink,
-    this.pullBatchSize = 200,
+    // Larger pages = fewer round trips on the first (bootstrap) pull.
+    this.pullBatchSize = 500,
     this.maxPullPagesPerTable = 1000,
+    this.progressEveryRows = 10,
     DateTime Function()? nowUtc,
   }) : nowUtc = nowUtc ?? (() => DateTime.now().toUtc());
 
   // -------------------------------------------------------------------------
   // Push
   // -------------------------------------------------------------------------
-  Future<SyncPushReport> pushPending() async {
+  Future<SyncPushReport> pushPending({
+    void Function(int done, int total)? onProgress,
+  }) async {
     final rows = await (db.select(db.syncOutbox)
           ..where((t) => t.status.isIn(
                 [OutboxDbStatus.pending, OutboxDbStatus.heldDependency],
@@ -106,8 +127,11 @@ class SyncEngine {
     var rejected = 0;
     var transientErrors = 0;
     var upgradeRequired = false;
+    var processed = 0;
 
     for (final row in rows) {
+      processed++;
+      onProgress?.call(processed, rows.length);
       if (row.status == OutboxDbStatus.heldDependency &&
           (row.dependsOnTxUuid == null || blocked.contains(row.dependsOnTxUuid))) {
         blocked.add(row.clientTxUuid);
@@ -151,6 +175,7 @@ class SyncEngine {
             status: const Value(OutboxDbStatus.synced),
             committedServerSyncSeq: Value(result.committedServerSyncSeq),
             syncedAppliedInPull: const Value(false),
+            retryCount: const Value(0),
             lastError: const Value(null),
           ),
         );
@@ -205,7 +230,10 @@ class SyncEngine {
   // -------------------------------------------------------------------------
   // Pull
   // -------------------------------------------------------------------------
-  Future<SyncPullReport> pullTable(String table) async {
+  Future<SyncPullReport> pullTable(
+    String table, {
+    void Function(int appliedRows)? onRows,
+  }) async {
     final applier = appliers[table];
     if (applier == null) {
       throw StateError('No pull applier registered for table "$table".');
@@ -218,6 +246,7 @@ class SyncEngine {
     var appliedRows = 0;
 
     for (var page = 0; page < maxPullPagesPerTable; page++) {
+      final appliedBeforePage = appliedRows;
       final pageData = await transport.pull(
         table: table,
         afterSyncSeq: cursor,
@@ -234,6 +263,10 @@ class SyncEngine {
           if (row.syncSeq <= txCursor) continue;
           await applier(row.data);
           txCursor = row.syncSeq;
+          appliedRows++;
+          if (appliedRows % progressEveryRows == 0) {
+            onRows?.call(appliedRows);
+          }
         }
         cursor = txCursor;
         await db.into(db.syncCursors).insertOnConflictUpdate(
@@ -245,20 +278,66 @@ class SyncEngine {
             );
       });
 
-      appliedRows += rows.length;
+      onRows?.call(appliedRows);
+      // A page that applied nothing new would be re-fetched forever (e.g. a
+      // server table without sync_seq in bootstrap mode): stop here.
+      if (appliedRows == appliedBeforePage) break;
       if (!pageData.hasMore) break;
     }
 
     return SyncPullReport(table: table, appliedRows: appliedRows, cursor: cursor);
   }
 
-  /// Push first, then pull every requested table in order.
-  Future<SyncRunReport> runOnce({required List<String> tables}) async {
-    final push = await pushPending();
+  /// Push first, then pull every requested table in order, reporting one
+  /// progress step per pushed row and per pulled table.
+  Future<SyncRunReport> runOnce({
+    required List<String> tables,
+    void Function(SyncProgress progress)? onProgress,
+  }) async {
+    var pushTotal = 0;
+    final push = await pushPending(
+      onProgress: (processed, rows) {
+        pushTotal = rows;
+        final total = rows + tables.length;
+        onProgress?.call(
+          SyncProgress(
+            label: 'رفع البيانات ($processed/$rows)',
+            value: total == 0 ? 0 : processed / total,
+          ),
+        );
+      },
+    );
+    final steps = pushTotal + tables.length;
     final pulls = <SyncPullReport>[];
-    for (final table in tables) {
-      pulls.add(await pullTable(table));
+    for (var i = 0; i < tables.length; i++) {
+      final table = tables[i];
+      final base = pushTotal + i;
+      onProgress?.call(
+        SyncProgress(
+          label: 'سحب $table',
+          value: steps == 0 ? 0 : base / steps,
+        ),
+      );
+      pulls.add(
+        await pullTable(
+          table,
+          onRows: (rows) {
+            // Creep inside this table's slice so the bar moves row by row
+            // without ever claiming the table is finished early.
+            final creep = rows / (rows + pullBatchSize);
+            onProgress?.call(
+              SyncProgress(
+                label: 'سحب $table ($rows صف)',
+                value: steps == 0 ? 0 : (base + creep) / steps,
+              ),
+            );
+          },
+        ),
+      );
     }
+    onProgress?.call(
+      const SyncProgress(label: 'اكتملت المزامنة', value: 1),
+    );
     return SyncRunReport(push: push, pulls: pulls);
   }
 }

@@ -88,6 +88,16 @@ class TreasuryShiftCloseResult {
   });
 }
 
+class TreasuryCloseAllResult {
+  final TreasuryShiftCloseResult close;
+  final int mergedShifts;
+
+  const TreasuryCloseAllResult({
+    required this.close,
+    required this.mergedShifts,
+  });
+}
+
 class TreasuryExpenseRequest {
   final String expenseId;
   final String? clientTxUuid;
@@ -594,6 +604,87 @@ class TreasuryService {
     );
   }
 
+  /// Closes every open shift of the branch as one drawer: extra shifts are
+  /// merged into the earliest one (opening cash becomes an inflow, movements
+  /// are re-linked, owner cash-outs are folded), then it is closed with the
+  /// counted cash.
+  Future<TreasuryCloseAllResult> closeAllShifts({
+    required String branchId,
+    required int countedCashPiasters,
+    required String closedBy,
+    required DateTime closedAt,
+    bool isOwnerDevice = false,
+    bool unsyncedPcsAcknowledged = false,
+  }) async {
+    final open = await (db.select(db.localCashboxShifts)
+          ..where((t) => t.branchId.equals(branchId) & t.status.equals('open'))
+          ..orderBy([(t) => OrderingTerm.asc(t.openedAt)]))
+        .get();
+    if (open.isEmpty) {
+      throw const ValidationFailure('لا توجد ورديات مفتوحة لهذا الفرع.');
+    }
+    final canonical = open.first;
+    var ownerCashout = canonical.ownerCashoutTotalPiasters;
+    for (final shift in open.skip(1)) {
+      ownerCashout += shift.ownerCashoutTotalPiasters;
+    }
+
+    await db.transaction(() async {
+      for (final shift in open.skip(1)) {
+        if (shift.openingCashPiasters > 0) {
+          await _cashMovement(
+            clientTxUuid: newId(),
+            branchId: branchId,
+            shiftId: canonical.id,
+            employeeId: shift.openedBy ?? closedBy,
+            paymentMethod: 'cash',
+            direction: 'in',
+            amountPiasters: shift.openingCashPiasters,
+            sourceType: 'shift_merge',
+            sourceId: shift.id,
+            createdAt: closedAt,
+          );
+        }
+        await (db.update(db.localCashboxMovements)
+              ..where((t) => t.shiftId.equals(shift.id)))
+            .write(
+          LocalCashboxMovementsCompanion(
+            shiftId: Value(canonical.id),
+            originalLocalShiftId: Value(shift.id),
+          ),
+        );
+        await (db.update(db.localCashboxShifts)
+              ..where((t) => t.id.equals(shift.id)))
+            .write(
+          LocalCashboxShiftsCompanion(
+            status: const Value('merged'),
+            mergedIntoShiftId: Value(canonical.id),
+          ),
+        );
+      }
+      await (db.update(db.localCashboxShifts)
+            ..where((t) => t.id.equals(canonical.id)))
+          .write(
+        LocalCashboxShiftsCompanion(
+          ownerCashoutTotalPiasters: Value(ownerCashout),
+        ),
+      );
+    });
+
+    final close = await closeShift(
+      shiftId: canonical.id,
+      countedCashPiasters: countedCashPiasters,
+      closedBy: closedBy,
+      closedAt: closedAt,
+      isOwnerDevice: isOwnerDevice,
+      unsyncedPcsAcknowledged: unsyncedPcsAcknowledged,
+    );
+    return TreasuryCloseAllResult(
+      close: close,
+      mergedShifts: open.length - 1,
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Statement
   // ---------------------------------------------------------------------------
@@ -747,6 +838,7 @@ class TreasuryService {
           'p_employee_id': request.employeeId,
           'p_payment_method': request.paymentMethod,
           'p_amount_piasters': request.amountPiasters,
+          'p_expense_account_code': accountCode,
           'p_notes': request.notes.isEmpty ? null : request.notes,
           'p_expense_date': _dateOnly(request.expenseDate).toIso8601String(),
           'p_client_created_at': request.expenseDate.toUtc().toIso8601String(),

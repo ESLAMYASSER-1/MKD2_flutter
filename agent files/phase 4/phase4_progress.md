@@ -636,18 +636,397 @@ cashbox -> journal entry -> print, working offline.
 - **Tests**: the receipt test renders a voucher and checks the labels survive
   a reprint copy and differ from a collection receipt.
 
+## Round 36 (this round)
+
+- **Installments screen fix**: the page is pushed as a full route from the POS
+  but had no `Scaffold`/`AppBar` of its own (unlike the quotations page), so
+  there was no back button and no Material surface. It is now self-contained
+  with an `AppBar`.
+- **Tests** `test/phase5_installments_page_test.dart` and
+  `test/phase5_installments_edge_test.dart`: creating a plan from the dialog,
+  the empty-database validation message, and switching customers after
+  choosing an invoice (the plan lands on the last customer chosen).
+
+## Round 37 (this round)
+
+- **Report export (PDF / Excel)**
+  - `Phase1ReportDocumentData` (+ metric and table rows) and
+    `buildReportA4Pdf` in the Arabic PDF generator: RTL A4 report with the
+    store/branch identity, date range, metric cards, paginated tables and a
+    page footer. Tables are authored in logical order and reversed for RTL.
+  - `loadArabicPdfGenerator` loads the bundled Arabic + fallback fonts once.
+  - `ReportExporter`: an Excel-ready CSV (cell escaping; the page adds the
+    UTF-8 BOM) and the PDF document data built from a `PeriodReport`.
+  - The reports screen has «تصدير PDF» and «تصدير Excel» actions that write
+    into `Documents/MKD2 Reports` and open the file with the default app.
+- **Tests** `test/phase5_report_export_test.dart`: CSV metrics/tables and
+  quoted cells, PDF data shape and rendering (a changed report renders
+  differently).
+
 ## Validation
 
-- `flutter test --no-pub` -> `+417 ~2: All tests passed!`
+- `flutter test --no-pub` -> `+422 ~2: All tests passed!`
 - `flutter analyze --no-pub` -> `No issues found!`
+
+## Round 38 (this round)
+
+- **Local SQL validation restored**
+  - Docker Desktop was installed but not running; starting it fixed the
+    engine. A `postgres:16` container now runs the whole Phase 2 harness
+    locally: `local_pg_bootstrap` -> phase 1 -> round 3 -> `base_schema_stub`
+    -> round-6 legacy seed -> round 4, and the round-6 live test passes
+    ("Phase 2 Round 6 live tests passed").
+  - The local PostgreSQL installation itself is unusable (missing `lib`
+    directory / `plpgsql`), so Docker is the supported path.
+- **First treasury sync RPC** `public.rpc_sync_expense`
+  (`supabase/migrations/20261222000001_phase5_treasury_sync.sql`)
+  - Idempotent by `client_tx_uuid`; Owner or `can_expense`; employee branch
+    check; confidential categories are Owner-only; resolves an offline-merged
+    shift to its canonical open shift; inserts the expense, its cashbox
+    movement, the `61xx` / `1101-1102` journal, and grows the opaque owner
+    cash-out total for confidential cash.
+  - The local expense outbox payload now carries `p_expense_account_code`.
+  - `supabase/tests/phase5_treasury_sync_test.sql` covers idempotent retry,
+    the cash movement and journal, `can_expense` rejection, confidential
+    rejection, Owner salary posting to `6102` + owner cash-out, branch
+    mismatch and anon denial.
+
+## Round 39 (this round)
+
+- **Shift sync RPC** `public.rpc_sync_shift_open_close`
+  - Open: branch check for employees, idempotent by `client_tx_uuid`, merges a
+    second offline open into the canonical open shift, otherwise opens it.
+  - Close: follows merges to the canonical shift, recomputes expected cash from
+    the movements (physical cash only) minus the opaque owner cash-out total,
+    stores counted/expected/difference, server-computed electronic totals and
+    the C13 goods/services split, records the unsynced-PC acknowledgement,
+    posts the `6201` variance journal and is idempotent.
+  - `supabase/tests/phase5_treasury_sync_test.sql` now also covers the merge,
+    a shortage close (expected 4500, difference -500, exactly one variance
+    entry), an idempotent retry and a balanced B2 close with no variance.
+
+## Round 40 (this round)
+
+- **Treasury and master-data sync RPCs** (all in
+  `20261222000001_phase5_treasury_sync.sql`, validated in the Docker harness):
+  - `rpc_sync_cashbox_transfer` (1101 <-> 1102, both movements + journal,
+    `can_transfer_cashbox`).
+  - `rpc_sync_owner_withdrawal` (`Dr 3201`) and
+    `rpc_sync_owner_reimbursement` (`Dr 3102`), Owner only, cash grows the
+    opaque owner cash-out total.
+  - `rpc_sync_plumber_driver_payout`: `Dr 2202/2203`, party balance reduced,
+    `can_payout`.
+  - `rpc_sync_party`: customer/supplier upsert, protected customer fields
+    Owner-only, Owner opening balance journal (`1201/2101` against `3101`).
+  - `rpc_sync_user_profile`: Owner-only permission/branch/active edit (role
+    never changes, no self-deactivation).
+  - `rpc_sync_invoice_settings` (adds the missing `header_text`/`footer_text`
+    columns idempotently) and `rpc_sync_expense_category`, Owner only.
+  - `rpc_sync_opening_balance`: inventory/cashbox/customer/supplier/plumber
+    opening journals + mirror updates + inventory movement.
+  - `rpc_sync_installments`: validated plan insert, idempotent per invoice.
+- **Tests**: `phase5_treasury_sync_test.sql` now also covers transfer
+  permission and journal, owner cash-outs, plumber/driver payouts and balances,
+  party opening balances and protected fields, employee permission edits,
+  invoice settings, category toggle, cashbox opening balance and installment
+  idempotency.
+
+## Round 41 (this round)
+
+- **Money-document sync RPCs**
+  - `rpc_sync_purchase`: server-computed totals, proportional net cost per
+    line, branch stock + WAC update, `purchase_receipt` movement, cash out,
+    `Dr 1301 / Cr cash + Cr 2101` journal, idempotent.
+  - `rpc_sync_payment`: customer collection with allocations, invoice
+    remaining/paid update, customer credit excess, cashbox in,
+    `Dr cash / Cr 1201`.
+  - `rpc_sync_supplier_payment`: supplier payment with allocations, purchase
+    paid update, supplier balance, cash out, `Dr 2101 / Cr cash`.
+- **Tests** `supabase/tests/phase5_money_sync_test.sql`: purchase totals/items/
+  movement/cash/journal + retry, collection allocation and credit excess,
+  supplier payment allocation and balance, and `can_purchase` rejections.
+
+## Round 42 (this round)
+
+- **Stock-document sync RPCs**
+  - `rpc_sync_quotation`: server-computed quotation totals and line totals,
+    idempotent create, and a cancel action that works from just the ids.
+  - `rpc_sync_inventory_adjustment`: counted adjustment document + items,
+    stock update (never below zero), `adjustment` movement and the
+    `5201/1301` WAC journal (entry removed when no value).
+  - `rpc_sync_set_conversion`: assembly/disassembly with signed stock per
+    role, negative-stock guard, `set_assembly`/`set_disassembly` movements and
+    conversion items.
+- **Tests** `supabase/tests/phase5_stock_docs_sync_test.sql`: quotation
+  create/retry/cancel, adjustment stock + journal + negative guard, Set
+  disassembly/assembly round trip + negative guard.
+
+## Round 43 (this round)
+
+- **Branch transfer and purchase return sync RPCs**
+  - `rpc_sync_branch_transfer` (dispatch/receive): source stock guard,
+    transfer + items + Owner item costs, `transfer_out` movement, `1302`
+    dispatch journal; receive checks the destination branch, adds stock once,
+    marks the transfer received and posts the `1302` receipt journal.
+  - `rpc_sync_purchase_return`: returned quantity capped by the purchase item,
+    stock out, WAC recalculation with `5102` variance, supplier payable or cash
+    refund into the shift, `purchase_return` movement and journal.
+- **Tests** in `phase5_money_sync_test.sql`: transfer dispatch/receive with
+  stock, movements, journals and single receipt; purchase return AP reduction,
+  cash refund, and the returned-quantity bookkeeping.
+
+## Round 44 (this round)
+
+- **Sales sync RPCs**
+  - `rpc_sync_sale`: server-computed totals, stock deduction with WAC/COGS,
+    plumber/delivery service rows, deposit reservations without stock movement,
+    customer credit application, cashbox movement, and a balanced
+    `cash + AR = revenue (+ services)` journal with `5101/1301`.
+  - `rpc_sync_sale_return`: sold-quantity cap, stock back, refund vs AR
+    reduction, invoice paid/remaining update, customer balance, cashbox refund,
+    `4102` / `1201` / `5101/1301` mirror journal.
+  - Shared `private.ensure_open_shift` opens a zero-cash branch shift like the
+    client when none exists.
+- **Tests** `supabase/tests/phase5_sales_sync_test.sql`: standard cash sale
+  (totals, stock, balance, five journal lines, retry), credit sale consuming the
+  customer credit, partial return (bookkeeping, stock, refund, journal) and the
+  over-return block.
+
+## Round 45 (this round)
+
+- **Final sync RPCs**
+  - `rpc_sync_delivery`: deposit reservation delivery, delivered-quantity cap,
+    stock out, delivery rows, revenue recognition against `2201` (excess to
+    `1201`) and `5101/1301` COGS.
+  - `rpc_sync_deposit_cancel`: releases the undelivered reservation, refunds the
+    paid deposit into the drawer, cancels the invoice and posts `2201` against
+    the cash account.
+  - `rpc_sync_document_reversal`: invoice reversal (stock restore, cash mirror,
+    AR correction, mirrored sale journal) and the generic treasury reversal
+    (status, mirrored cash movements, owner cash-out reduction, party balance
+    restore, mirrored journal) with permission checks.
+- **Tests** `phase5_final_docs_sync_test.sql`: delivery (idempotent, revenue
+  journal), deposit cancel with refund, expense reversal (status/cash/journal)
+  and invoice reversal (status, stock restore, mirrored journal).
+- **Coverage**: all 26 client outbox event types now have a matching server
+  RPC (`sync_offline_sale` + 25 `rpc_sync_*`).
+- **Fresh-database verification**: a brand-new database was built from the
+  bootstrap through every migration and all SQL suites passed (round-6 live,
+  treasury, money, stock documents, sales, final documents).
+
+## Round 46 (this round)
+
+- **Phase 2 base schema reconstructed** as a real migration
+  `20261215000001_phase2_base_schema.sql` (the original was never committed;
+  only the test stub existed). It keeps the stub's tables/columns and adds the
+  missing production hardening:
+  - RLS enabled on every public table; writes revoked from `anon` and
+    `authenticated` (documents are RPC-only).
+  - Explicit SELECT policies per category: Owner-only (journal, audit,
+    opening balances, owner cash-outs, costs, archive, conflicts), branch-scoped
+    operational tables, authenticated catalog/party reads, confidential
+    expenses/categories hidden from employees, purchaser/payout gates, and
+    sales documents readable across branches per C4.
+  - The test-only party RPC moved to `supabase/tests/base_test_helpers.sql`.
+- **Validated from scratch**: a fresh database built from phase 1 -> round 3 ->
+  the new base -> seed -> round 4 -> phase 4/5 migrations (no stub) passes every
+  SQL suite (round-6 live, treasury, money, stock documents, sales, final).
+- **Deployed to Supabase**: pushed the base, round-4, product-upsert and
+  treasury-sync migrations to the linked MKD2 project. The remote migration
+  history lists all six, the REST API exposes the new tables, and
+  `rpc_sync_expense` exists with execute denied to `anon`.
+
+## Round 47 (this round)
+
+- **Opening balances screen fix**: the page is pushed as a full route from
+  Settings but had no `Scaffold`/`AppBar` of its own, so there was no back
+  button and no Material surface. It now owns a `Scaffold` (title, branch
+  label, refresh action) for the owner, loading and denial states.
+- **Tests** `test/phase5_opening_balances_page_test.dart`: posting a cashbox
+  opening balance from the UI (row + journal), switching through every entity
+  type without an exception, and the non-Owner denial.
+
+## Round 48 (this round)
+
+- **Sync crash on a pull UNIQUE conflict fixed**: the server assigns its own
+  ids, so a sale pushed from this PC came back under another id and
+  `insertOnConflictUpdate` (which only handles the primary key) failed on
+  `local_sales_invoices.invoice_number/client_tx_uuid`; a product created
+  offline could fail on `local_products.code` the same way.
+  - The `sales_invoices` applier now reconciles on `client_tx_uuid` (then the
+    invoice number) and updates the existing local row, keeping its id so
+    local references stay valid.
+  - The `products` applier reconciles on the unique code the same way.
+- **Tests** `test/phase5_sync_pull_conflicts_test.dart` reproduce both
+  `SqliteException(2067)` cases and assert one reconciled row.
+
+## Round 49 (this round)
+
+- **Sync progress bar**: `SyncEngine.runOnce` accepts an `onProgress` callback
+  and reports a `SyncProgress` step per pushed outbox row and per pulled table
+  (`fraction` clamped 0..1). `FoundationController` exposes `syncProgress`
+  while the run is active, and the dashboard shows a `LinearProgressIndicator`
+  with the current step label under «مزامنة الآن».
+- **Tests** `test/phase5_sync_progress_test.dart`: fraction clamping and the
+  monotonic step sequence ending at 100%.
+
+## Round 50 (this round)
+
+- **Faster, change-only pulls**
+  - The pull page size went from 200 to 500 rows (fewer round trips on the
+    first bootstrap pull).
+  - The three pull appliers now compare the incoming server `sync_seq` with the
+    stored one and skip the write when the device already has that revision
+    (products, branch stock, sales invoices); a newer revision still updates.
+  - The sales-invoice applier stores the pulled `sync_seq` so later pulls can
+    be skipped, and tolerates a row without `client_created_at`.
+- **Tests**: the pull-conflict suite now asserts that a same-revision row is
+  skipped and a newer one rewrites, for both products and sales.
+
+## Round 51 (this round)
+
+- **Continuous sync progress**: `SyncProgress` now carries a 0..1 `value`
+  instead of coarse steps. The pull reports row-level progress (every 10
+  applied rows and at each page end) with a creeping fraction inside each
+  table's slice, the push reports per outbox row, and the dashboard bar is
+  animated with `TweenAnimationBuilder` so it moves smoothly instead of
+  jumping between tables.
+- **Tests**: the progress suite pulls 25 rows and asserts several row-level
+  events, monotonic values and a final 100%.
+
+## Round 52 (this round)
+
+- **Runaway pull fixed** (the counter reaching 300,000 rows): `branch_stock`
+  had no `sync_seq` on the server, so the bootstrap fallback re-assigned the
+  same page forever with increasing synthetic sequences.
+  - The engine now stops a table when a page applies nothing new.
+  - The bootstrap fallback pages by offset (the synthetic sequence is the next
+    offset) instead of re-reading the first page.
+  - New migration `20261223000001_pull_sync_seq_fixes.sql`: `branch_stock`
+    gains `sync_seq` (backfilled, indexed, trigger), and `sales_invoices` gets
+    its missing `sync_seq` trigger so updates reach other PCs. Pushed to
+    Supabase and validated in the local harness.
+- **Tests**: a fake transport that always returns the same page with
+  `hasMore: true` stops after exactly two calls and applies the rows once.
+
+## Round 53 (this round)
+
+- **False "failed sync" alert fixed**: the notification counted any outbox
+  row with a retry count or old error text, including rows that had synced
+  successfully afterwards. It now alerts only for rows that still need
+  attention (`rejected_review`, or a pending/held row with an error). The sync
+  engine also clears `retry_count` when a push finally commits.
+- **Tests**: a synced row with a stale error no longer alerts, while a
+  rejected row still does.
+
+## Round 54 (this round)
+
+- **Master-data pulls (branch/employee names, pickers, employees screen)**
+  - Only three tables were pulled, so `local_branches` and
+    `local_user_profiles` stayed empty: printed receipts fell back to ids and
+    the employees screen showed nobody.
+  - New pull appliers for `branches`, `user_profiles` (never `pin_hash`),
+    `invoice_settings`, `customers`, `suppliers`, `plumbers`, `drivers` and
+    `expense_categories`, all with the same-revision skip; `main.dart` pulls
+    those tables.
+  - Server migration `20261223000002_master_pull_sync_seq.sql` backfills
+    `sync_seq`, indexes it and adds the touch trigger for those eight tables
+    (pushed to Supabase).
+- **Close all shifts button**
+  - `TreasuryService.closeAllShifts`: merges every extra open shift of the
+    branch into the earliest one (opening cash becomes an inflow, movements
+    are re-linked, owner cash-outs are folded), then closes it with the counted
+    cash through the normal variance flow.
+  - The shift tab has «إغلاق كل الورديات» beside «إغلاق الوردية» (reusing the
+    cash-count dialog) and reports the merged count and the difference.
+- **Tests**: master appliers fill the mirrors, keep the local PIN and skip the
+  same revision; close-all merges and computes the expected cash; no open
+  shifts is rejected.
+
+## Round 55 (this round)
+
+- **Invoice column toggles**: the settings invoice card shows a filter chip per
+  printable column (serial, code, quantity, unit price, line total, customer,
+  employee, warranty). They are stored per workstation in the print
+  preferences JSON (`hidden_invoice_columns`, no schema change) and applied by
+  the A4/A5/A3/A6/Letter and thermal invoice builders.
+- **More paper sizes**: A3, A6 and Letter join A4/A5/thermal 80/58 both in the
+  settings dropdown and in the print dialog layouts (the PDF generator already
+  accepts any page format).
+- **Tests**: preferences round-trip/sanitization of hidden columns, A3 page
+  size plus hidden-column output differences for A4 and thermal, and the
+  updated settings paper-size validation.
+
+## Round 56 (this round)
+
+- **Invoice columns**: added a discount column and per-line warranty column
+  (both toggleable in the settings, `-` when zero), populated from the stored
+  invoice items on reprints and from the line discount on POS receipts.
+- **Invoice layout**: the warranty line was removed from the A4 and thermal
+  footers, quantities drop a trailing `.0` when they have no decimals
+  (`formatQuantity`), and the invoice (lines, totals, balances) prints numbers
+  without the currency suffix via `formatAmount`; payment receipts keep
+  `formatEgp`.
+- **Tests**: quantity/amount formatting and the hidden-column PDF differences.
+
+## Round 57 (this round)
+
+- **Immutable invoices**: collections and returns no longer rewrite the
+  original invoice row. The receipt allocation and the return document are the
+  links, and the open/settled amounts are derived
+  (`invoice_balance_ledger.dart`: `openAmountOf`, `settledAmountOf`).
+  - Collections allocate against the derived open amount, keep writing the
+    allocation, customer balance, cashbox and journal.
+  - Returns refund against the settled amount (sale payment + collections) and
+    leave the invoice untouched.
+  - Installment plans, customer outstanding totals and the invoice views use
+    the derived amounts.
+- **Linked document printing**: printing a stored invoice that has receipts or
+  returns offers «الفاتورة فقط» or «الفاتورة مع المستندات المربوطة», and prints
+  them together as one PDF (`buildCombinedInvoicePacket`; the page builders can
+  now append to a shared `pw.Document`).
+- **Tests**: the credit-payment and return tests now assert the invoice row is
+  unchanged while the derived amounts settle it; the printing test asserts a
+  combined packet has the invoice plus receipt pages.
+
+## Round 58 (this round)
+
+- **Complete return document**: one shared `returnDocument` builder (in
+  `invoice_actions.dart`) used by both the standalone return print and the
+  linked-document packet. It prints the «مرتجع مبيعات» title, the original
+  invoice reference (`Phase1InvoiceDocumentData.referenceNote`, new and shown
+  on A4 and thermal), the customer/employee, every returned line with code,
+  name, quantity and unit refund, plus the refunded cash and reduced debt.
+- **Tests** `test/phase5_return_document_test.dart`: title, original invoice
+  note, line and totals of a stored return.
+
+## Round 59 (this round)
+
+- **Return screen refresh**: after «إتمام الاسترجاع» the dialog reloads the invoice items (so the returned quantity and remaining lines update) and the invoice list; previously the return was written but the screen kept its old data.
+- **Print the return**: a «طباعة فاتورة الاسترجاع» button appears once the return completes and prints the complete `returnDocument` (title, original invoice reference, lines and totals) through the shared print options with the workstation preferences.
+- `showReturnDialog` accepts the print preferences and both callers (POS and customers) pass them.
+
+## Round 60 (this round)
+
+- **The return document now explains itself to the customer**: the summary
+  captions are «قيمة المرتجع / الخصم / صافي المرتجع / المسترد نقداً / المخصوم من
+  الدين» (label overrides on `Phase1InvoiceDocumentData`), and the debt before
+  and after the return is printed as previous/current balance. The figures are
+  derived from the immutable invoice plus the stored return, so a 600 sale with
+  10 discount and 30 paid shows the 30 refund and the 560 old debt.
+- **Titles always print**: the thermal receipt no longer hides the title for a
+  standard sale, so an invoice and its return keep their headings when printed
+  together in one packet.
+- Every caller (return dialog, linked packet, customers page) passes the
+  before/after debt.
 
 ## Remaining before delivery
 
-- Server sync RPCs for the local outbox events (only `sync_offline_sale` and
-  `rpc_upsert_product` exist). This needs a live PostgreSQL/Supabase project
-  because the local PostgreSQL install has no SQL modules and Docker is not
-  running, so the SQL test harness cannot execute here.
 - Phase 6: installers, manuals, real restore test, security review and pilot.
+- Real-device acceptance of the synced flows (the server RPCs are validated in
+  the local harness and now deployed, but not yet exercised by the live app).
+- Deeper sync reconciliation: pulled child rows still reference server ids, so
+  a full id-mapping pass (or client-supplied ids in the RPCs) is the next step.
 
 (The idle-lock controller test was pinned to a fixed activity time; it was
 wall-clock dependent and failed after 10:11 UTC.)

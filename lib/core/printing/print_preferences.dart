@@ -8,6 +8,19 @@ import 'dart:io';
 class PrintPreferences {
   static const int maxTrackedInvoices = 200;
 
+  /// Printed invoice columns that can be toggled per workstation.
+  static const List<String> invoiceColumnIds = [
+    'index',
+    'code',
+    'quantity',
+    'unit_price',
+    'line_total',
+    'discount',
+    'customer',
+    'employee',
+    'warranty',
+  ];
+
   final String? printerUrl;
   final String? printerName;
 
@@ -20,13 +33,20 @@ class PrintPreferences {
   /// Invoice number -> number of copies already printed.
   final Map<String, int> printCounts;
 
+  /// Invoice columns hidden on this workstation (see [invoiceColumnIds]).
+  final Set<String> hiddenInvoiceColumns;
+
   const PrintPreferences({
     this.printerUrl,
     this.printerName,
     this.marginMm = 3,
     this.layoutId = 'thermal80',
     this.printCounts = const {},
+    this.hiddenInvoiceColumns = const {},
   });
+
+  bool showsInvoiceColumn(String columnId) =>
+      !hiddenInvoiceColumns.contains(columnId);
 
   /// 1 for the first print, 2 for the first reprint, ...
   int nextCopyNumber(String invoiceNumber) =>
@@ -56,6 +76,7 @@ class PrintPreferences {
     double? marginMm,
     String? layoutId,
     Map<String, int>? printCounts,
+    Set<String>? hiddenInvoiceColumns,
   }) =>
       PrintPreferences(
         printerUrl: printerUrl ?? this.printerUrl,
@@ -63,6 +84,8 @@ class PrintPreferences {
         marginMm: marginMm ?? this.marginMm,
         layoutId: layoutId ?? this.layoutId,
         printCounts: printCounts ?? this.printCounts,
+        hiddenInvoiceColumns:
+            hiddenInvoiceColumns ?? this.hiddenInvoiceColumns,
       );
 
   Map<String, Object?> toJson() => {
@@ -71,6 +94,7 @@ class PrintPreferences {
         'margin_mm': marginMm,
         'layout': layoutId,
         'print_counts': printCounts,
+        'hidden_invoice_columns': hiddenInvoiceColumns.toList(),
       };
 
   factory PrintPreferences.fromJson(Map<String, Object?> json) {
@@ -82,12 +106,19 @@ class PrintPreferences {
       });
     }
     final margin = (json['margin_mm'] as num?)?.toDouble() ?? 3;
+    final rawHidden = json['hidden_invoice_columns'];
+    final hidden = <String>{
+      if (rawHidden is List)
+        for (final value in rawHidden)
+          if (value is String && invoiceColumnIds.contains(value)) value,
+    };
     return PrintPreferences(
       printerUrl: json['printer_url'] as String?,
       printerName: json['printer_name'] as String?,
       marginMm: margin.clamp(0, 20).toDouble(),
       layoutId: (json['layout'] as String?) ?? 'thermal80',
       printCounts: counts,
+      hiddenInvoiceColumns: hidden,
     );
   }
 }

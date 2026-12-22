@@ -41,6 +41,7 @@ class FoundationController extends ChangeNotifier {
   String? _error;
   String? _syncSummary;
   String? _backupSummary;
+  SyncProgress? _syncProgress;
 
   FoundationController({
     this.auth,
@@ -76,6 +77,9 @@ class FoundationController extends ChangeNotifier {
   bool get busy => _busy;
   String? get error => _error;
   String? get syncSummary => _syncSummary;
+
+  /// Live progress while a sync run is active, null otherwise.
+  SyncProgress? get syncProgress => _syncProgress;
   bool get isConfigured => auth != null;
   bool get isSignedIn => _session != null;
   bool get canSync => sync != null && syncTables.isNotEmpty;
@@ -161,12 +165,28 @@ class FoundationController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _run(() async {
-      final report = await sync!.runOnce(tables: tables);
-      _syncSummary = 'pushed ${report.push.pushed}, held ${report.push.held}, '
-          'rejected ${report.push.rejected}, retry ${report.push.transientErrors}, '
-          'pulled ${report.pulls.fold<int>(0, (sum, p) => sum + p.appliedRows)}';
-    });
+    _syncProgress = const SyncProgress(
+      label: 'بدء المزامنة',
+      value: 0,
+    );
+    notifyListeners();
+    try {
+      await _run(() async {
+        final report = await sync!.runOnce(
+          tables: tables,
+          onProgress: (progress) {
+            _syncProgress = progress;
+            notifyListeners();
+          },
+        );
+        _syncSummary = 'pushed ${report.push.pushed}, held ${report.push.held}, '
+            'rejected ${report.push.rejected}, retry ${report.push.transientErrors}, '
+            'pulled ${report.pulls.fold<int>(0, (sum, p) => sum + p.appliedRows)}';
+      });
+    } finally {
+      _syncProgress = null;
+      notifyListeners();
+    }
   }
 
   /// Encrypted Owner backup with the recovery passphrase.
