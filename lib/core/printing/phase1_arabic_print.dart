@@ -107,6 +107,25 @@ class Phase1PaymentReceiptData {
   /// Caption of the party line, e.g. 'العميل' or 'المورد'.
   final String partyCaption;
 
+  /// Label of the main amount row, e.g. 'المبلغ المحصل' or 'قيمة المصروف'.
+  final String amountLabel;
+
+  /// Collections show the allocated amount; vouchers do not.
+  final bool showAllocated;
+  final String allocatedLabel;
+
+  /// Expense vouchers have no running balance to show.
+  final bool showBalance;
+
+  /// Overrides the derived 'رصيد العميل' label.
+  final String? balanceLabelOverride;
+
+  /// 'العميل' -> 'توقيع العميل'.
+  final String signaturePartyLabel;
+
+  /// Replaces the default closing line when set.
+  final String? footerText;
+
   const Phase1PaymentReceiptData({
     required this.storeName,
     required this.branchName,
@@ -121,6 +140,13 @@ class Phase1PaymentReceiptData {
     this.reprintCopy = 0,
     this.title = 'وصل تحصيل',
     this.partyCaption = 'العميل',
+    this.amountLabel = 'المبلغ المحصل',
+    this.showAllocated = true,
+    this.allocatedLabel = 'موزع على الفواتير',
+    this.showBalance = true,
+    this.balanceLabelOverride,
+    this.signaturePartyLabel = 'العميل',
+    this.footerText,
   });
 
   bool get isReprint => reprintCopy > 0;
@@ -140,6 +166,13 @@ class Phase1PaymentReceiptData {
         reprintCopy: copy,
         title: title,
         partyCaption: partyCaption,
+        amountLabel: amountLabel,
+        showAllocated: showAllocated,
+        allocatedLabel: allocatedLabel,
+        showBalance: showBalance,
+        balanceLabelOverride: balanceLabelOverride,
+        signaturePartyLabel: signaturePartyLabel,
+        footerText: footerText,
       );
 }
 
@@ -644,9 +677,8 @@ class Phase1ArabicPdfGenerator {
     final compact = pageFormat.width < 500;
     final margin = compact ? 16.0 : 28.0;
     final base = compact ? 10.0 : 12.0;
-    final balanceLabel = data.balanceAfterPiasters < 0
-        ? 'رصيد دائن للعميل'
-        : 'رصيد العميل';
+    final balanceLabel = data.balanceLabelOverride ??
+        (data.balanceAfterPiasters < 0 ? 'رصيد دائن للعميل' : 'رصيد العميل');
 
     doc.addPage(
       pw.Page(
@@ -745,26 +777,28 @@ class Phase1ArabicPdfGenerator {
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
                     _summaryRow(
-                      'المبلغ المحصل',
+                      data.amountLabel,
                       formatEgp(data.amountPiasters),
                       bold: true,
                       fontSize: base + 2,
                     ),
-                    _summaryRow(
-                      'موزع على الفواتير',
-                      formatEgp(data.allocatedPiasters),
-                      fontSize: base,
-                    ),
+                    if (data.showAllocated)
+                      _summaryRow(
+                        data.allocatedLabel,
+                        formatEgp(data.allocatedPiasters),
+                        fontSize: base,
+                      ),
                     _summaryRow(
                       'طريقة الدفع',
                       data.paymentMethod,
                       fontSize: base,
                     ),
-                    _summaryRow(
-                      balanceLabel,
-                      formatEgp(data.balanceAfterPiasters.abs()),
-                      fontSize: base,
-                    ),
+                    if (data.showBalance)
+                      _summaryRow(
+                        balanceLabel,
+                        formatEgp(data.balanceAfterPiasters.abs()),
+                        fontSize: base,
+                      ),
                   ],
                 ),
               ),
@@ -773,7 +807,7 @@ class Phase1ArabicPdfGenerator {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'توقيع العميل: ....................',
+                    'توقيع ${data.signaturePartyLabel}: ....................',
                     style: pw.TextStyle(fontSize: base),
                   ),
                   pw.Text(
@@ -785,7 +819,7 @@ class Phase1ArabicPdfGenerator {
               pw.SizedBox(height: 8),
               pw.Center(
                 child: pw.Text(
-                  'شكراً لتعاملكم معنا',
+                  data.footerText ?? 'شكراً لتعاملكم معنا',
                   style: pw.TextStyle(fontSize: base),
                 ),
               ),
@@ -873,23 +907,26 @@ class Phase1ArabicPdfGenerator {
               pw.Text('الموظف: ${data.employeeName}',
                   style: pw.TextStyle(fontSize: baseSize)),
               pw.Divider(thickness: 0.5),
-              _summaryRow('المبلغ المحصل', formatEgp(data.amountPiasters),
+              _summaryRow(data.amountLabel, formatEgp(data.amountPiasters),
                   bold: true, fontSize: baseSize + 1),
-              _summaryRow('موزع على الفواتير',
-                  formatEgp(data.allocatedPiasters), fontSize: baseSize),
+              if (data.showAllocated)
+                _summaryRow(data.allocatedLabel,
+                    formatEgp(data.allocatedPiasters), fontSize: baseSize),
               _summaryRow('طريقة الدفع', data.paymentMethod,
                   fontSize: baseSize),
-              _summaryRow(
-                data.balanceAfterPiasters < 0
-                    ? 'رصيد دائن للعميل'
-                    : 'رصيد العميل',
-                formatEgp(data.balanceAfterPiasters.abs()),
-                fontSize: baseSize,
-              ),
+              if (data.showBalance)
+                _summaryRow(
+                  data.balanceLabelOverride ??
+                      (data.balanceAfterPiasters < 0
+                          ? 'رصيد دائن للعميل'
+                          : 'رصيد العميل'),
+                  formatEgp(data.balanceAfterPiasters.abs()),
+                  fontSize: baseSize,
+                ),
               pw.SizedBox(height: 6),
               pw.Center(
                 child: pw.Text(
-                  'شكراً لتعاملكم معنا',
+                  data.footerText ?? 'شكراً لتعاملكم معنا',
                   style: pw.TextStyle(fontSize: baseSize - 0.5),
                 ),
               ),

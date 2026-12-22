@@ -622,10 +622,32 @@ cashbox -> journal entry -> print, working offline.
   party balances, inventory movement + effective stock, Owner-only
   rejection, validation, outbox payload, listing.
 
+## Round 35 (this round)
+
+- **Treasury voucher printing**
+  - `Phase1PaymentReceiptData` gained voucher-friendly labels: `amountLabel`,
+    `showAllocated`/`allocatedLabel`, `showBalance`/`balanceLabelOverride`,
+    `signaturePartyLabel` and `footerText` (defaults keep the collection
+    receipt unchanged); both the A4/A5 and thermal builders honor them.
+  - Every treasury row now prints through the shared print options in all
+    four sizes: expense voucher, cashbox transfer voucher, plumber/driver
+    payout vouchers (with the remaining payable) and Owner
+    withdrawal/reimbursement vouchers.
+- **Tests**: the receipt test renders a voucher and checks the labels survive
+  a reprint copy and differ from a collection receipt.
+
 ## Validation
 
-- `flutter test --no-pub` -> `+416 ~2: All tests passed!`
+- `flutter test --no-pub` -> `+417 ~2: All tests passed!`
 - `flutter analyze --no-pub` -> `No issues found!`
+
+## Remaining before delivery
+
+- Server sync RPCs for the local outbox events (only `sync_offline_sale` and
+  `rpc_upsert_product` exist). This needs a live PostgreSQL/Supabase project
+  because the local PostgreSQL install has no SQL modules and Docker is not
+  running, so the SQL test harness cannot execute here.
+- Phase 6: installers, manuals, real restore test, security review and pilot.
 
 (The idle-lock controller test was pinned to a fixed activity time; it was
 wall-clock dependent and failed after 10:11 UTC.)

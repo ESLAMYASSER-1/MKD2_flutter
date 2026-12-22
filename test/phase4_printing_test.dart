@@ -208,6 +208,52 @@ void main() {
       expect(a4, isNot(equals(a5)));
     });
 
+    test('treasury vouchers reuse the receipt with voucher labels', () async {
+      const collection = Phase1PaymentReceiptData(
+        storeName: 'مدير المتجر',
+        branchName: 'الفرع الرئيسي',
+        receiptNumber: 'PAY-1',
+        formattedDate: '2026-12-22 10:00',
+        customerName: 'عميل',
+        employeeName: 'موظف',
+        amountPiasters: 3000,
+        allocatedPiasters: 3000,
+        balanceAfterPiasters: 0,
+        paymentMethod: 'cash',
+      );
+      const voucher = Phase1PaymentReceiptData(
+        storeName: 'مدير المتجر',
+        branchName: 'الفرع الرئيسي',
+        receiptNumber: 'EXP-1',
+        formattedDate: '2026-12-22 10:00',
+        customerName: 'إيجار',
+        employeeName: 'موظف',
+        amountPiasters: 3000,
+        allocatedPiasters: 3000,
+        balanceAfterPiasters: 0,
+        paymentMethod: 'cash',
+        title: 'وصل مصروف',
+        partyCaption: 'الفئة',
+        amountLabel: 'قيمة المصروف',
+        showAllocated: false,
+        showBalance: false,
+        signaturePartyLabel: 'المستلم',
+        footerText: '',
+      );
+
+      expect(voucher.withReprintCopy(1).amountLabel, 'قيمة المصروف');
+      expect(voucher.withReprintCopy(1).showBalance, isFalse);
+
+      final voucherA4 = await generator.buildPaymentReceiptA4Pdf(voucher);
+      final collectionA4 =
+          await generator.buildPaymentReceiptA4Pdf(collection);
+      final voucherThermal =
+          await generator.buildPaymentReceiptPdf(voucher);
+      expect(voucherA4.length, greaterThan(3000));
+      expect(voucherThermal.length, greaterThan(1000));
+      expect(voucherA4, isNot(equals(collectionA4)));
+    });
+
     test('thermal margins change the rendered receipt', () async {
       final narrow = await generator.buildThermalReceiptPdf(
         invoice,

@@ -347,6 +347,8 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                                                           .canTransferCashbox),
                                               canPayout: session.permissions
                                                   .can(PermissionFlag.canPayout),
+                                              printPreferences: _controller
+                                                  .printPreferences,
                                             )
                                       : effective == AppSection.reports &&
                                               _controller.localDatabase != null

@@ -3,7 +3,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/failures.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
+import '../../../core/printing/print_preferences.dart';
 import '../../../data/local/phase1_db.dart';
+import '../../sales/presentation/invoice_printing.dart';
 import '../application/treasury_service.dart';
 
 const Map<String, String> _paymentMethodLabels = {
@@ -47,6 +49,7 @@ class TreasuryPage extends StatefulWidget {
     this.canExpense = false,
     this.canTransferCashbox = false,
     this.canPayout = false,
+    this.printPreferences,
   });
 
   final Phase1Database db;
@@ -56,6 +59,7 @@ class TreasuryPage extends StatefulWidget {
   final bool canExpense;
   final bool canTransferCashbox;
   final bool canPayout;
+  final PrintPreferencesStore? printPreferences;
 
   @override
   State<TreasuryPage> createState() => _TreasuryPageState();
@@ -78,6 +82,8 @@ class _TreasuryPageState extends State<TreasuryPage> {
   List<LocalOwnerWithdrawal> _withdrawals = const [];
   List<LocalOwnerReimbursement> _reimbursements = const [];
   Map<String, String> _userNames = const {};
+  String _storeName = 'مدير المتجر';
+  String _branchLabel = '';
   bool _loading = true;
 
   @override
@@ -115,6 +121,8 @@ class _TreasuryPageState extends State<TreasuryPage> {
         ownerView: widget.isOwnerDevice,
       ),
       widget.db.select(widget.db.localUserProfiles).get(),
+      widget.db.select(widget.db.localInvoiceSettings).get(),
+      widget.db.select(widget.db.localBranches).get(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -135,8 +143,63 @@ class _TreasuryPageState extends State<TreasuryPage> {
         for (final user in results[11] as List<LocalUserProfile>)
           user.id: user.fullName ?? user.username ?? user.id,
       };
+      final settings = results[12] as List<LocalInvoiceSetting>;
+      final branchSpecific = settings
+          .where((row) => row.branchId == widget.branchId)
+          .firstOrNull;
+      final branchless =
+          settings.where((row) => row.branchId == null).firstOrNull;
+      _storeName =
+          branchSpecific?.storeName ?? branchless?.storeName ?? 'مدير المتجر';
+      final branch = (results[13] as List<LocalBranche>)
+          .where((row) => row.id == widget.branchId)
+          .firstOrNull;
+      _branchLabel =
+          branch == null ? widget.branchId : '${branch.code} - ${branch.name}';
       _loading = false;
     });
+  }
+
+  /// Prints an expense / payout / Owner cash voucher through the shared
+  /// payment-receipt pipeline (A4, A5, thermal 80/58).
+  Future<void> _printVoucher({
+    required String title,
+    required String partyCaption,
+    required String partyName,
+    required String number,
+    required int amountPiasters,
+    required String paymentMethod,
+    required DateTime? at,
+    required String amountLabel,
+    required String signaturePartyLabel,
+    int? balanceAfterPiasters,
+    String? balanceLabel,
+    String footerText = '',
+  }) {
+    return printPaymentReceipt(
+      context,
+      preferencesStore: widget.printPreferences,
+      data: Phase1PaymentReceiptData(
+        storeName: _storeName,
+        branchName: _branchLabel,
+        receiptNumber: number,
+        formattedDate: _dateTimeLabel(at),
+        customerName: partyName,
+        employeeName: _userNames[widget.employeeId] ?? widget.employeeId,
+        amountPiasters: amountPiasters,
+        allocatedPiasters: amountPiasters,
+        balanceAfterPiasters: balanceAfterPiasters ?? 0,
+        paymentMethod: _paymentMethodLabels[paymentMethod] ?? paymentMethod,
+        title: title,
+        partyCaption: partyCaption,
+        amountLabel: amountLabel,
+        showAllocated: false,
+        showBalance: balanceAfterPiasters != null,
+        balanceLabelOverride: balanceLabel,
+        signaturePartyLabel: signaturePartyLabel,
+        footerText: footerText,
+      ),
+    );
   }
 
   void _showMessage(String message) {
@@ -724,6 +787,17 @@ class _TreasuryPageState extends State<TreasuryPage> {
                       ),
                       trailing: _trailing(
                         expense.amountPiasters,
+                        onPrint: () => _printVoucher(
+                          title: 'وصل مصروف',
+                          partyCaption: 'الفئة',
+                          partyName: names[expense.categoryId] ?? 'بدون فئة',
+                          number: _shortNumber(expense.id),
+                          amountPiasters: expense.amountPiasters,
+                          paymentMethod: expense.paymentMethod,
+                          at: expense.expenseDate,
+                          amountLabel: 'قيمة المصروف',
+                          signaturePartyLabel: 'المستلم',
+                        ),
                         onReverse:
                             widget.canExpense && expense.status == 'posted'
                             ? () => _reverseDocument(
@@ -796,6 +870,20 @@ class _TreasuryPageState extends State<TreasuryPage> {
                       ),
                       trailing: _trailing(
                         transfer.amountPiasters,
+                        onPrint: () => _printVoucher(
+                          title: 'وصل تحويل خزينة',
+                          partyCaption: 'الاتجاه',
+                          partyName: transfer.direction == 'cash_to_electronic'
+                              ? 'من النقدي إلى الإلكتروني'
+                              : 'من الإلكتروني إلى النقدي',
+                          number: transfer.transferNumber ??
+                              _shortNumber(transfer.id),
+                          amountPiasters: transfer.amountPiasters,
+                          paymentMethod: transfer.paymentMethod ?? 'cash',
+                          at: transfer.createdAt,
+                          amountLabel: 'قيمة التحويل',
+                          signaturePartyLabel: 'المستلم',
+                        ),
                         onReverse:
                             widget.canTransferCashbox &&
                                 transfer.status == 'posted'
@@ -880,6 +968,25 @@ class _TreasuryPageState extends State<TreasuryPage> {
                     ),
                     trailing: _trailing(
                       payout.amountPiasters,
+                      onPrint: () => _printVoucher(
+                        title: 'وصل صرف مستحقات سباك',
+                        partyCaption: 'السباك',
+                        partyName: plumberNames[payout.plumberId] ??
+                            payout.plumberId ??
+                            '',
+                        number: payout.payoutNumber ??
+                            _shortNumber(payout.id),
+                        amountPiasters: payout.amountPiasters,
+                        paymentMethod: payout.paymentMethod ?? 'cash',
+                        at: payout.createdAt,
+                        amountLabel: 'المبلغ المصروف',
+                        signaturePartyLabel: 'السباك',
+                        balanceAfterPiasters: _plumbers
+                            .where((p) => p.id == payout.plumberId)
+                            .firstOrNull
+                            ?.balancePiasters,
+                        balanceLabel: 'المتبقي للمستحق',
+                      ),
                       onReverse: widget.canPayout && payout.status == 'posted'
                           ? () => _reverseDocument(
                               documentType: 'plumber_payout',
@@ -905,6 +1012,25 @@ class _TreasuryPageState extends State<TreasuryPage> {
                     ),
                     trailing: _trailing(
                       payout.amountPiasters,
+                      onPrint: () => _printVoucher(
+                        title: 'وصل أجرة سائق',
+                        partyCaption: 'السائق',
+                        partyName: driverNames[payout.driverId] ??
+                            payout.driverId ??
+                            '',
+                        number: payout.payoutNumber ??
+                            _shortNumber(payout.id),
+                        amountPiasters: payout.amountPiasters,
+                        paymentMethod: payout.paymentMethod ?? 'cash',
+                        at: payout.createdAt,
+                        amountLabel: 'المبلغ المصروف',
+                        signaturePartyLabel: 'السائق',
+                        balanceAfterPiasters: _drivers
+                            .where((d) => d.id == payout.driverId)
+                            .firstOrNull
+                            ?.balancePiasters,
+                        balanceLabel: 'المتبقي للمستحق',
+                      ),
                       onReverse: widget.canPayout && payout.status == 'posted'
                           ? () => _reverseDocument(
                               documentType: 'driver_payout',
@@ -1002,6 +1128,18 @@ class _TreasuryPageState extends State<TreasuryPage> {
                     ),
                     trailing: _trailing(
                       row.amountPiasters,
+                      onPrint: () => _printVoucher(
+                        title: 'وصل مسحوبات مالك',
+                        partyCaption: 'المالك',
+                        partyName: _userNames[widget.employeeId] ??
+                            widget.employeeId,
+                        number: _shortNumber(row.id),
+                        amountPiasters: row.amountPiasters,
+                        paymentMethod: row.paymentMethod ?? 'cash',
+                        at: row.createdAt,
+                        amountLabel: 'المبلغ المسحوب',
+                        signaturePartyLabel: 'المالك',
+                      ),
                       onReverse: row.status == 'posted'
                           ? () => _reverseDocument(
                               documentType: 'owner_withdrawal',
@@ -1025,6 +1163,19 @@ class _TreasuryPageState extends State<TreasuryPage> {
                     ),
                     trailing: _trailing(
                       row.amountPiasters,
+                      onPrint: () => _printVoucher(
+                        title: 'وصل رد للمالك',
+                        partyCaption: 'المالك',
+                        partyName: _userNames[widget.employeeId] ??
+                            widget.employeeId,
+                        number: row.reimbursementNumber ??
+                            _shortNumber(row.id),
+                        amountPiasters: row.amountPiasters,
+                        paymentMethod: row.paymentMethod ?? 'cash',
+                        at: row.clientCreatedAt,
+                        amountLabel: 'المبلغ المردود',
+                        signaturePartyLabel: 'المالك',
+                      ),
                       onReverse: row.status == 'posted'
                           ? () => _reverseDocument(
                               documentType: 'owner_reimbursement',
@@ -1068,7 +1219,11 @@ class _TreasuryPageState extends State<TreasuryPage> {
     };
   }
 
-  Widget _trailing(int amount, {VoidCallback? onReverse}) {
+  Widget _trailing(
+    int amount, {
+    VoidCallback? onReverse,
+    VoidCallback? onPrint,
+  }) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1076,6 +1231,14 @@ class _TreasuryPageState extends State<TreasuryPage> {
           formatEgp(amount),
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
+        if (onPrint != null) ...[
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'طباعة الوصل',
+            icon: const Icon(Icons.print_outlined),
+            onPressed: onPrint,
+          ),
+        ],
         if (onReverse != null) ...[
           const SizedBox(width: 4),
           IconButton(
@@ -1087,6 +1250,9 @@ class _TreasuryPageState extends State<TreasuryPage> {
       ],
     );
   }
+
+  static String _shortNumber(String id) =>
+      id.length <= 10 ? id : id.substring(0, 10);
 
   Widget _metric(
     String label,
