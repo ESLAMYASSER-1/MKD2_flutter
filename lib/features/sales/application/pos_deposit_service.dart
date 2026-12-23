@@ -210,6 +210,11 @@ class PosDepositService {
     final total = subtotal - discount;
     final paid = min(request.depositPaidPiasters, total);
     final remaining = max(0, total - paid);
+    // A reservation always leaves a remainder, and the server requires a
+    // customer for that debt.
+    if (remaining > 0 && request.customerId == null) {
+      throw const DepositValidationException('الحجز بعربون يتطلب اختيار عميل.');
+    }
 
     final ledger = LocalStockDeltaLedger(db);
     late String shiftId;

@@ -69,6 +69,27 @@ void main() {
     );
   });
 
+  test('stock lists the whole catalog, not just the first page', () async {
+    await db.batch((batch) {
+      batch.insertAll(db.localProducts, [
+        for (var i = 0; i < 520; i++)
+          LocalProductsCompanion.insert(
+            id: 'BULK-$i',
+            code: 'BULK-C-$i',
+            name: 'منتج ${i.toString().padLeft(3, '0')}',
+            sellingPricePiasters: 100,
+          ),
+      ]);
+    });
+
+    final rows = await service.stock('B1');
+    expect(rows.length, greaterThan(500),
+        reason: 'a hard limit hid most of the catalog');
+
+    final limited = await service.stock('B1', limit: 10);
+    expect(limited, hasLength(10));
+  });
+
   test('stock applies the brand, category, model and supplier filters',
       () async {
     await db.into(db.localProducts).insert(

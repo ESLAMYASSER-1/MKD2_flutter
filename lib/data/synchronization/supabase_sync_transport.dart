@@ -56,7 +56,13 @@ class SupabaseSyncTransport implements SyncTransport {
       if (error.transient) {
         return PushResult.transientError(error.code ?? error.message);
       }
-      return PushResult.rejected(errorCode: error.code ?? error.message);
+      // Keep the server's own message: it says *why* the row was rejected
+      // (e.g. "Insufficient stock for ...") and is shown in the review list.
+      return PushResult.rejected(
+        errorCode: error.code == null
+            ? error.message
+            : '${error.code}: ${error.message}',
+      );
     }
   }
 

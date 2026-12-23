@@ -115,7 +115,9 @@ void main() {
     expect(lines.where((l) => l.accountCode == AccountCodes.deliveryFeesHeld).single.creditPiasters, 5000);
     expect(lines.where((l) => l.accountCode == AccountCodes.cogs).single.debitPiasters, 12000);
 
-    final outbox = await db.select(db.syncOutbox).getSingle();
+    final outbox = await (db.select(db.syncOutbox)
+          ..where((t) => t.eventType.equals('sync_sale')))
+        .getSingle();
     expect(outbox.eventType, 'sync_sale');
     expect(outbox.goodsPhysicallyMoved, isTrue);
   });
@@ -127,6 +129,15 @@ void main() {
     );
     expect(await db.select(db.localSalesInvoices).get(), isEmpty);
     expect(await db.select(db.localStockDeltas).get(), isEmpty);
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test('an unpaid sale without a customer is rejected before writing', () async {
+    await expectLater(
+      service.checkout(request(paid: 8000, customerId: null)),
+      throwsArgumentError,
+    );
+    expect(await db.select(db.localSalesInvoices).get(), isEmpty);
     expect(await db.select(db.syncOutbox).get(), isEmpty);
   });
 
@@ -153,7 +164,12 @@ void main() {
     await service.checkout(request(isOwnerDevice: false));
     expect(await db.select(db.localJournalEntries).get(), isEmpty);
     expect(await db.select(db.localJournalLines).get(), isEmpty);
-    expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    expect(
+      await (db.select(db.syncOutbox)
+            ..where((t) => t.eventType.equals('sync_sale')))
+          .get(),
+      hasLength(1),
+    );
   });
 
   test('per-item discount reduces the line net before invoice discount', () async {

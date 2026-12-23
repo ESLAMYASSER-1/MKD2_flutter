@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -9,6 +8,7 @@ import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
+import 'invoice_balance_ledger.dart';
 
 class CancelValidationException implements Exception {
   final String messageAr;
@@ -79,6 +79,17 @@ class PosInvoiceCancelService {
     this.journalEngine = const AccountingJournalEngine(),
   }) : newId = newId ?? (() => const Uuid().v4());
 
+  /// Cash (and electronic money) actually received when the invoice was sold.
+  Future<int> _cashTakenAtSale(String invoiceId) async {
+    final rows = await (db.select(db.localCashboxMovements)
+          ..where((t) =>
+              t.sourceId.equals(invoiceId) &
+              t.sourceType.equals('sale') &
+              t.direction.equals('in')))
+        .get();
+    return rows.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+  }
+
   Future<PosInvoiceCancelResult> cancel(PosInvoiceCancelRequest request) async {
     if (!request.canCancelInvoice) {
       throw const PermissionFailure('لا تملك صلاحية إلغاء الفواتير.');
@@ -95,6 +106,11 @@ class PosInvoiceCancelService {
     if (invoice.saleType == 'deposit_reservation') {
       throw const CancelValidationException(
         'فاتورة الحجز تُلغى من شاشة الحجوزات.',
+      );
+    }
+    if (invoice.saleType == 'reversal') {
+      throw const CancelValidationException(
+        'لا يمكن إلغاء مستند عكسي.',
       );
     }
     final alreadyReversed = await (db.select(db.localSalesInvoices)
@@ -118,13 +134,20 @@ class PosInvoiceCancelService {
           ..where((t) => t.invoiceId.equals(invoice.id)))
         .get();
 
-    // Cash actually taken at the sale is refunded. A fully unpaid invoice was a
-    // credit sale: its AR (and the customer balance) are reversed instead.
-    final isCredit = invoice.paidPiasters == 0 &&
-        invoice.customerId != null &&
-        invoice.remainingPiasters > 0;
-    final cashRefund = isCredit ? 0 : invoice.paidPiasters;
-    final balanceReduced = isCredit ? invoice.remainingPiasters : 0;
+    // What was really taken at the sale: the cashbox movement. `paidPiasters`
+    // also contains any store credit the sale consumed, and refunding that as
+    // cash would empty the drawer for money that was never received.
+    final cashAtSale = await _cashTakenAtSale(invoice.id);
+    final collections = await allocatedToInvoice(db, invoice.id);
+    if (collections > 0) {
+      throw const CancelValidationException(
+        'الفاتورة عليها تحصيلات. لا يمكن إلغاؤها قبل معالجة التحصيلات.',
+      );
+    }
+    // The AR the sale created (cash + credit applied = paid, rest = debt).
+    final arCreated = invoice.totalPiasters - cashAtSale;
+    final cashRefund = cashAtSale;
+    final balanceReduced = invoice.customerId == null ? 0 : arCreated;
     final restoredStock =
         items.fold<int>(0, (sum, item) => sum + item.qtyThousandths);
 
@@ -193,7 +216,7 @@ class PosInvoiceCancelService {
               taxPiasters: Value(-invoice.taxPiasters),
               totalPiasters: -invoice.totalPiasters,
               paidPiasters: -cashRefund,
-              remainingPiasters: Value(-(cashRefund + balanceReduced)),
+              remainingPiasters: Value(-arCreated),
               reversalOf: Value(invoice.id),
               clientCreatedAt: request.clientCreatedAt.toUtc(),
             ),
@@ -248,14 +271,18 @@ class PosInvoiceCancelService {
                 ..where((t) => t.id.equals(customer.id)))
               .write(
             LocalCustomersCompanion(
-              balancePiasters: Value(
-                max(0, customer.balancePiasters - balanceReduced),
-              ),
+              // No clamp: an existing credit must be restored exactly.
+              balancePiasters: Value(customer.balancePiasters - balanceReduced),
               lastActivityAt: Value(request.clientCreatedAt.toUtc()),
             ),
           );
         }
       }
+
+      // The invoice had no collections, so any plan rows are still unpaid.
+      await (db.delete(db.localInstallmentSchedules)
+            ..where((t) => t.invoiceId.equals(invoice.id)))
+          .go();
 
       await (db.update(db.localSalesInvoices)
             ..where((t) => t.id.equals(invoice.id)))

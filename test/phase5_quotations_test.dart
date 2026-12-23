@@ -322,7 +322,9 @@ void main() {
     expect(quotationRow.status, 'converted');
     expect(quotationRow.convertedInvoiceId, outcome.invoiceId);
 
-    final events = await db.select(db.syncOutbox).get();
+    final events = await (db.select(db.syncOutbox)
+          ..where((t) => t.eventType.isNotIn(['sync_shift_open_close'])))
+        .get();
     expect(events, hasLength(2));
     final saleEvent = events.singleWhere((row) => row.eventType == 'sync_sale');
     expect(saleEvent.goodsPhysicallyMoved, isTrue);

@@ -235,7 +235,7 @@ class _CustomersPageState extends State<CustomersPage> {
           branchName: _branchName,
           employeeName: _employeeName,
           customerName: customer?.name ?? 'عميل نقدي',
-          customerBalancePiasters: outstanding,
+          customerBalancePiasters: customer?.balancePiasters,
           preferencesStore: widget.printPreferences,
         );
       case 'return':

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/mkd_theme.dart';
@@ -390,6 +392,8 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
                                                       printPreferences:
                                                           _controller
                                                               .printPreferences,
+                                                      onFactoryReset: _controller
+                                                          .factoryReset,
                                                     )
                                                   : _PlaceholderSection(
                                                       route: selected,
@@ -397,6 +401,71 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
         ),
       ],
     );
+  }
+
+  Future<void> _confirmFullResync() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إعادة مزامنة كاملة'),
+        content: const Text(
+          'سيُعاد قراءة كل البيانات من الخادم من جديد. العملية آمنة ولا تحذف '
+          'أي بيانات محلية، لكنها قد تستغرق وقتًا إذا كانت قاعدة البيانات كبيرة. '
+          'استخدمها إذا ظهرت كميات قديمة لا تتغير بعد المزامنة.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('متابعة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _controller.fullResync(tables: _controller.syncTables);
+    }
+  }
+
+  Future<void> _pickBackupDirectory() async {
+    final chosen = await getDirectoryPath(
+      initialDirectory: _controller.backupDirectory?.path,
+      confirmButtonText: 'حفظ النسخ هنا',
+      canCreateDirectories: true,
+    );
+    if (chosen != null && mounted) {
+      await _controller.selectBackupDirectory(Directory(chosen));
+    }
+  }
+
+  Future<void> _confirmRetryRejected() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إعادة محاولة العمليات المرفوضة'),
+        content: const Text(
+          'ستُعاد محاولة رفع كل العمليات التي رفضها الخادم سابقًا. '
+          'العملية آمنة ولا تكرر أي مستند لأن الخادم يرفض التكرار بمعرّف العملية، '
+          'وستبقى العملية مرفوضة إن كان سبب الرفض قائمًا (وسيظهر السبب).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('متابعة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _controller.retryRejectedAndSync(tables: _controller.syncTables);
+    }
   }
 
   Widget _buildDashboard(BuildContext context) {
@@ -445,7 +514,9 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
           value: 'جاهزة',
         ),
         const SizedBox(height: 12),
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
           children: [
             ElevatedButton.icon(
               onPressed: _controller.busy || !_controller.canSync
@@ -456,7 +527,18 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
               icon: const Icon(Icons.sync),
               label: const Text('مزامنة الآن'),
             ),
-            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: _controller.busy || !_controller.canSync
+                  ? null
+                  : _confirmFullResync,
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('إعادة مزامنة كاملة'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _controller.busy ? null : _confirmRetryRejected,
+              icon: const Icon(Icons.replay),
+              label: const Text('إعادة محاولة المرفوض'),
+            ),
             OutlinedButton(
               onPressed: _controller.busy ? null : _controller.signOut,
               child: const Text('تسجيل الخروج'),
@@ -495,6 +577,22 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
               children: [
                 Text('النسخ الاحتياطي والاستعادة',
                     style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'وجهة الحفظ: ${_controller.backupDirectory?.path ?? 'المجلد الافتراضي'}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _controller.busy ? null : _pickBackupDirectory,
+                      icon: const Icon(Icons.folder_open_outlined),
+                      label: const Text('تغيير الوجهة'),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _backupPassphrase,

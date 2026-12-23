@@ -91,4 +91,38 @@ class LocalStockDeltaLedger {
           ..where((t) => t.txUuid.equals(txUuid)))
         .write(const LocalStockDeltasCompanion(confirmed: Value(true)));
   }
+
+  /// Confirms every still-unconfirmed delta whose outbox transaction the
+  /// server committed at or below [throughSeq] (the pull cursor).
+  ///
+  /// Without this the same local operation is counted twice forever: once as
+  /// an unconfirmed delta on top of the server quantity and once inside the
+  /// pulled server quantity. Rejected/held transactions are deliberately left
+  /// unconfirmed for Owner reconciliation.
+  Future<int> confirmCommitted({required int throughSeq}) async {
+    final pendingTx = await (db.selectOnly(db.localStockDeltas, distinct: true)
+          ..addColumns([db.localStockDeltas.txUuid])
+          ..where(db.localStockDeltas.confirmed.equals(false)))
+        .map((row) => row.read(db.localStockDeltas.txUuid)!)
+        .get();
+    if (pendingTx.isEmpty) return 0;
+
+    final committed = await (db.select(db.syncOutbox)
+          ..where((t) =>
+              t.clientTxUuid.isIn(pendingTx) &
+              t.status.equals('synced') &
+              t.committedServerSyncSeq.isNotNull() &
+              t.committedServerSyncSeq.isSmallerOrEqualValue(throughSeq)))
+        .get();
+    if (committed.isEmpty) return 0;
+
+    await db.transaction(() async {
+      for (final row in committed) {
+        await (db.update(db.localStockDeltas)
+              ..where((t) => t.txUuid.equals(row.clientTxUuid)))
+            .write(const LocalStockDeltasCompanion(confirmed: Value(true)));
+      }
+    });
+    return committed.length;
+  }
 }

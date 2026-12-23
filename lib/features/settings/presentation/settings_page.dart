@@ -4,6 +4,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/printing/print_preferences.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../opening_balances/presentation/opening_balances_page.dart';
+import '../../balance_review/presentation/balance_review_page.dart';
 import '../application/settings_service.dart';
 
 /// Owner settings page: invoice data, branches, expense categories,
@@ -16,6 +17,7 @@ class SettingsPage extends StatefulWidget {
     this.employeeId = '',
     this.isOwner = true,
     this.printPreferences,
+    this.onFactoryReset,
   });
 
   final Phase1Database db;
@@ -23,6 +25,9 @@ class SettingsPage extends StatefulWidget {
   final String employeeId;
   final bool isOwner;
   final PrintPreferencesStore? printPreferences;
+
+  /// Wipes every local trace and exits. Null hides the reset card.
+  final Future<void> Function()? onFactoryReset;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -342,6 +347,34 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         _SettingsCard(
+          title: 'مراجعة الأرصدة',
+          icon: Icons.balance_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'مقارنة رصيد كل عميل المسجل مع المتبقي المشتق من فواتيره '
+                'ومدفوعاته، مع إمكانية تسوية الفروق بقيد افتتاحي موثق.',
+              ),
+              const SizedBox(height: 8),
+              ElevatedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => BalanceReviewPage(
+                      db: widget.db,
+                      branchId: widget.branchId,
+                      employeeId: widget.employeeId,
+                      isOwner: widget.isOwner,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.balance_outlined),
+                label: const Text('فتح مراجعة الأرصدة'),
+              ),
+            ],
+          ),
+        ),
+        _SettingsCard(
           title: 'الفترات المحاسبية',
           icon: Icons.event_available_outlined,
           child: _buildPeriods(theme),
@@ -350,6 +383,11 @@ class _SettingsPageState extends State<SettingsPage> {
           title: 'عن التطبيق',
           icon: Icons.info_outline,
           child: _buildAbout(theme),
+        ),
+        _SettingsCard(
+          title: 'إعادة صيانة كاملة',
+          icon: Icons.warning_amber_outlined,
+          child: _buildFactoryReset(theme),
         ),
         if (_error != null)
           Padding(
@@ -361,6 +399,77 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
       ],
     );
+  }
+
+  Widget _buildFactoryReset(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'تحذير: هذا يمسح كل البيانات المحلية على هذا الجهاز (قاعدة البيانات المشفرة، '
+          'مفتاح التشغيل، النسخ الاحتياطية المحلية، وجلسة الدخول) ويعيد البرنامج '
+          'إلى حالة أول تشغيل. البيانات المحفوظة على الخادم لا تُحذف. '
+          'احفظ نسخة احتياطية أولًا إن كنت تحتاجها.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: theme.colorScheme.error,
+          ),
+          onPressed:
+              widget.onFactoryReset == null ? null : _confirmFactoryReset,
+          icon: const Icon(Icons.delete_forever_outlined),
+          label: const Text('إعادة صيانة وحذف البيانات المحلية'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmFactoryReset() async {
+    final confirmation = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('إعادة صيانة كاملة'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'سيتم حذف قاعدة البيانات المحلية والنسخ الاحتياطية المحلية وجلسة '
+                'الدخول، ثم يُغلق البرنامج ويعود لأول تشغيل عند فتحه من جديد.',
+              ),
+              const SizedBox(height: 12),
+              const Text('اكتب كلمة «حذف» للتأكيد:'),
+              TextField(
+                controller: confirmation,
+                onChanged: (_) => setDialogState(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: confirmation.text.trim() == 'حذف'
+                  ? () => Navigator.of(dialogContext).pop(true)
+                  : null,
+              child: const Text('حذف كل البيانات وإغلاق البرنامج'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed == true) {
+      await widget.onFactoryReset?.call();
+    }
   }
 
   Widget _buildColumns(ThemeData theme) {

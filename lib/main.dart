@@ -4,11 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app/first_run_setup.dart';
 import 'app/mkd_app.dart';
+import 'core/config/app_data_location.dart';
 import 'core/config/supabase_config.dart';
 import 'core/printing/print_preferences.dart';
 import 'data/local/local_database_bootstrap.dart';
 import 'data/local/local_db_key_file.dart';
+import 'data/local/local_profile_cache.dart';
 import 'data/local/local_security_state_store.dart';
 import 'data/remote/supabase_branch_repository.dart';
 import 'data/remote/supabase_gateways.dart';
@@ -25,18 +28,37 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final config = SupabaseConfig.fromEnvironment();
-  final appDataDirectory = Directory(
-    p.join(
-      Platform.environment['LOCALAPPDATA'] ?? Directory.current.path,
-      'MKD2ShopManager',
-    ),
-  );
 
+  // Data location: remembered pointer -> existing default folder -> first-run
+  // chooser. An unreadable stored location (e.g. an unplugged USB drive) sends
+  // the user back to the chooser with an explanation instead of crashing.
+  var location = await AppDataLocation.resolve();
+  String? locationError;
+  while (true) {
+    if (location != null) {
+      try {
+        await location.dataDirectory.create(recursive: true);
+        break;
+      } catch (error) {
+        locationError =
+            'تعذر الوصول إلى مجلد البيانات ${location.dataDirectory.path}: $error';
+        location = null;
+      }
+    }
+    location = await runDataLocationSetup(initialError: locationError);
+    if (location == null) {
+      exit(0);
+    }
+    await AppDataLocation.save(location);
+  }
+  final appDataDirectory = location.dataDirectory;
+
+  final keyFile = LocalDbKeyFile(
+    file: File(p.join(appDataDirectory.path, LocalDbKeyPolicy.blobFileName)),
+  );
   final bootstrap = LocalDatabaseBootstrap(
     dataDirectory: appDataDirectory,
-    keyFile: LocalDbKeyFile(
-      file: File(p.join(appDataDirectory.path, LocalDbKeyPolicy.blobFileName)),
-    ),
+    keyFile: keyFile,
   );
   final openResult = await bootstrap.open();
   if (!openResult.isOpened) {
@@ -52,6 +74,7 @@ Future<void> main() async {
 
   final database = openResult.database!;
   final security = DriftSecurityStateStore(database);
+  final profileCache = LocalProfileCache(database);
 
   if (!config.isConfigured) {
     runApp(MkdApp(controller: FoundationController.notConfigured()));
@@ -67,12 +90,19 @@ Future<void> main() async {
         auth: AuthRepository(
           gateway: SupabaseAuthGateway(client),
           security: security,
+          cachedProfile: () async {
+            final userId = client.auth.currentUser?.id;
+            return userId == null ? null : profileCache.read(userId);
+          },
+          saveProfile: profileCache.write,
         ),
         branchRepository: SupabaseBranchRepository(client),
         backupService: BackupService(
           primaryDirectory: Directory(p.join(appDataDirectory.path, 'backups')),
           secondLocationDirectory:
               Directory(p.join(appDataDirectory.path, 'backups_second_location')),
+          databaseKeyProvider: () async =>
+              encodeLocalDbKey(await keyFile.readKey()),
         ),
         localDatabaseFile: File(p.join(appDataDirectory.path, 'mkd2_local.db')),
         localDatabase: database,
@@ -92,6 +122,12 @@ Future<void> main() async {
           'products',
           'branch_stock',
           'sales_invoices',
+          'sales_invoice_items',
+          'sales_payments',
+          'payment_allocations',
+          'sales_returns',
+          'sales_return_items',
+          'installment_schedules',
           'branches',
           'user_profiles',
           'invoice_settings',

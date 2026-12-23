@@ -8,11 +8,7 @@ import 'package:shop_manager/core/security/backup_crypto.dart';
 import 'package:shop_manager/features/authentication/presentation/foundation_controller.dart';
 import 'package:shop_manager/features/settings/data/backup_service.dart';
 import 'package:shop_manager/features/settings/domain/backup_policy.dart';
-
-const _sqliteHeader = [
-  0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66,
-  0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00,
-];
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 void main() {
   group('Backup crypto (AES-256-GCM)', () {
@@ -118,7 +114,10 @@ void main() {
 
     Future<File> dbFile() async {
       final file = File(p.join(dir.path, 'mkd2_local.db'));
-      await file.writeAsBytes([..._sqliteHeader, 1, 2, 3, 4]);
+      final database = sqlite.sqlite3.open(file.path);
+      database.execute('create table t (id integer primary key, v text)');
+      database.execute("insert into t (v) values ('one')");
+      database.close();
       return file;
     }
 
@@ -141,7 +140,23 @@ void main() {
       expect(manifest.toLowerCase(), isNot(contains('local_db_key')));
     });
 
-    test('restores exact bytes and keeps a rollback copy', () async {
+    test('a chosen target directory replaces the managed locations', () async {
+      final db = await dbFile();
+      final chosen = Directory(p.join(dir.path, 'chosen'));
+      final result = await service().createBackup(
+        databaseFile: db,
+        passphrase: 'passphrase',
+        targetDirectory: chosen,
+      );
+      expect(result.file.path, startsWith(chosen.path));
+      expect(await result.file.exists(), isTrue);
+      expect(await result.secondLocationFile.exists(), isTrue);
+      expect(await File('${result.file.path}.json').exists(), isTrue);
+      expect(await Directory(p.join(dir.path, 'b1')).exists(), isFalse);
+      expect(await Directory(p.join(dir.path, 'b2')).exists(), isFalse);
+    });
+
+    test('restore writes the decrypted database next to the target', () async {
       final db = await dbFile();
       final original = await db.readAsBytes();
       final svc = service();
@@ -149,16 +164,21 @@ void main() {
         databaseFile: db,
         passphrase: 'passphrase',
       );
-      await db.writeAsBytes([...original, 9, 9]);
+      final live = sqlite.sqlite3.open(db.path);
+      live.execute("insert into t (v) values ('two')");
+      live.close();
 
       final restored = await svc.restoreBackup(
         backupFile: backup.file,
         passphrase: 'passphrase',
         targetDatabaseFile: db,
       );
-      expect(await db.readAsBytes(), original);
-      expect(restored.rollbackCopy, isNotNull);
-      expect(await restored.rollbackCopy!.exists(), isTrue);
+      expect(restored.targetDatabaseFile.path, '${db.path}.restored');
+      expect(await restored.targetDatabaseFile.readAsBytes(), original);
+      expect(await db.readAsBytes(), isNot(equals(original)),
+          reason: 'the live database is never overwritten by a restore');
+      expect(restored.rollbackCopy, isNull,
+          reason: 'the bootstrap makes the rollback copy on the closed DB');
     });
 
     test('wrong passphrase does not overwrite the target', () async {
@@ -200,11 +220,48 @@ void main() {
   });
 
   group('Foundation controller backup/restore', () {
+    test('the chosen backup folder is remembered across controllers', () async {
+      final dir = Directory.systemTemp.createTempSync('mkd2_backup_choice_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final dbFile = File(p.join(dir.path, 'mkd2_local.db'));
+      final live = sqlite.sqlite3.open(dbFile.path);
+      live.execute('create table t (id integer)');
+      live.close();
+      final chosen = Directory(p.join(dir.path, 'chosen'));
+
+      FoundationController makeController() => FoundationController(
+            backupService: BackupService(
+              primaryDirectory: Directory(p.join(dir.path, 'b1')),
+              secondLocationDirectory: Directory(p.join(dir.path, 'b2')),
+            ),
+            localDatabaseFile: dbFile,
+          );
+
+      final first = makeController();
+      await first.selectBackupDirectory(chosen);
+      await first.createBackup('passphrase');
+      expect(
+        await File(p.join(dir.path, 'backup_directory.txt')).readAsString(),
+        chosen.path,
+      );
+
+      // A new controller (next app start) resolves the saved folder itself.
+      final second = makeController();
+      await second.createBackup('passphrase');
+      final backups = await chosen
+          .list()
+          .where((entry) => entry.path.endsWith('.mkdb'))
+          .toList();
+      expect(backups, isNotEmpty);
+    });
+
     test('backup then restore latest updates the summary', () async {
       final dir = Directory.systemTemp.createTempSync('mkd2_backup_ctrl_');
       addTearDown(() => dir.deleteSync(recursive: true));
       final db = File(p.join(dir.path, 'mkd2_local.db'));
-      await db.writeAsBytes([..._sqliteHeader, 1, 2, 3]);
+      final database = sqlite.sqlite3.open(db.path);
+      database.execute('create table t (id integer primary key)');
+      database.close();
 
       final controller = FoundationController(
         backupService: BackupService(

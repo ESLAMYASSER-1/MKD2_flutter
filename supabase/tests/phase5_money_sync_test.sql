@@ -162,9 +162,9 @@ select public.test_assert(
   'collection must store its allocation');
 
 select public.test_assert(
-  (select balance_piasters = -2000 from public.customers
+  (select balance_piasters = 0 from public.customers
    where id = 'cccccccc-0000-0000-0000-000000000001'),
-  'unallocated collection excess must stay as customer credit');
+  'a 5000 collection (3000 allocated + 2000 credit) nets the balance to zero');
 
 select public.test_assert(
   (select count(*) from public.journal_lines l

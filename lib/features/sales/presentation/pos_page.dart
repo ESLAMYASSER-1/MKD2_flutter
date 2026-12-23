@@ -146,15 +146,14 @@ class _PosPageState extends State<PosPage> {
   String get _employeeName => _employeeLabel ?? widget.employeeId;
   String get _storeNameOrFallback => _storeName ?? 'مدير المتجر';
 
-  Future<int?> _customerOutstanding(String? customerId) async {
+  /// The customer's recorded account balance (net debt/credit), which is what
+  /// the invoice balance line must show - not the sum of invoice remainders.
+  int? _customerAccountBalance(String? customerId) {
     if (customerId == null) return null;
-    final rows = await (widget.db.select(widget.db.localSalesInvoices)
-          ..where((t) =>
-              t.customerId.equals(customerId) &
-              t.remainingPiasters.isBiggerThanValue(0) &
-              t.status.equals('posted')))
-        .get();
-    return rows.fold<int>(0, (sum, row) => sum + row.remainingPiasters);
+    for (final customer in _customers) {
+      if (customer.id == customerId) return customer.balancePiasters;
+    }
+    return null;
   }
 
   Future<void> _loadFilterData() async {
@@ -189,10 +188,11 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _loadProducts() async {
+    // The whole active catalog: the POS filters it in memory (works offline),
+    // and a hard cap silently hides every product after the first page.
     final rows = await (widget.db.select(widget.db.localProducts)
           ..where((t) => t.isActive.equals(true))
-          ..orderBy([(t) => OrderingTerm.asc(t.name)])
-          ..limit(200))
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
         .get();
     if (!mounted) return;
     setState(() {
@@ -342,7 +342,7 @@ class _PosPageState extends State<PosPage> {
       _busy = true;
       _error = null;
     });
-    final balanceBefore = await _customerOutstanding(_customerId);
+    final balanceBefore = _customerAccountBalance(_customerId);
     try {
       final lines = <PosSaleLineInput>[];
       for (final entry in _cart.entries) {
@@ -380,9 +380,6 @@ class _PosPageState extends State<PosPage> {
         ),
       );
       if (!mounted) return;
-      final balanceAfter = balanceBefore == null
-          ? null
-          : balanceBefore + result.remainingPiasters;
       setState(() {
         _last = result;
         _cart.clear();
@@ -396,6 +393,8 @@ class _PosPageState extends State<PosPage> {
       });
       widget.cart.clear();
       await _loadCustomers();
+      // Read the balance actually stored by the checkout, not an estimate.
+      final balanceAfter = _customerAccountBalance(_customerId);
       await _showReceipt(
         result,
         previousBalancePiasters: balanceBefore,
@@ -556,7 +555,7 @@ class _PosPageState extends State<PosPage> {
             ..where((t) => t.id.equals(invoice.customerId!)))
           .getSingleOrNull();
       customerName = customer?.name ?? invoice.customerId!;
-      customerBalance = await _customerOutstanding(invoice.customerId);
+      customerBalance = customer?.balancePiasters;
     }
     if (!mounted) return;
     await printInvoiceDocument(
@@ -624,6 +623,14 @@ class _PosPageState extends State<PosPage> {
             Text('المدفوع: ${formatEgp(result.paidPiasters)}'),
             Text('المتبقي: ${formatEgp(result.remainingPiasters)}'),
             Text('الباقي للعميل: ${formatEgp(result.changePiasters)}'),
+            if (currentBalancePiasters != null)
+              Text(
+                previousBalancePiasters != null &&
+                        previousBalancePiasters != currentBalancePiasters
+                    ? 'رصيد العميل: ${formatEgp(previousBalancePiasters)} ← '
+                        '${formatEgp(currentBalancePiasters)}'
+                    : 'رصيد العميل: ${formatEgp(currentBalancePiasters)}',
+              ),
             if (result.customerCreditAppliedPiasters > 0)
               Text(
                 'من رصيد العميل: '

@@ -38,6 +38,9 @@ class _InventoryPageState extends State<InventoryPage> {
   List<StockRow> _rows = const [];
   ProductFilter _filter = const ProductFilter();
   List<SupplierFilterOption> _suppliers = const [];
+  List<String> _brands = const [];
+  List<String> _categories = const [];
+  List<String> _models = const [];
   bool _loading = true;
 
   @override
@@ -48,9 +51,18 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 
   Future<void> _loadFilterData() async {
-    final suppliers = await ProductCatalogService(db: widget.db).suppliers();
+    final catalog = ProductCatalogService(db: widget.db);
+    final suppliers = await catalog.suppliers();
+    // Filter options come from the whole catalog, not the current page:
+    // otherwise choosing a value hides every other option.
+    final brands = await catalog.distinctBrands();
+    final categories = await catalog.distinctCategories();
+    final models = await catalog.distinctModels();
     if (!mounted) return;
     setState(() {
+      _brands = brands;
+      _categories = categories;
+      _models = models;
       _suppliers = [
         for (final supplier in suppliers)
           SupplierFilterOption(
@@ -235,18 +247,9 @@ class _InventoryPageState extends State<InventoryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final brands = {
-      for (final row in _rows)
-        if (row.product.brand != null) row.product.brand!,
-    }.toList()
-      ..sort();
-    final categories = {for (final row in _rows) row.product.category}.toList()
-      ..sort();
-    final models = {
-      for (final row in _rows)
-        if (row.product.model != null) row.product.model!,
-    }.toList()
-      ..sort();
+    final brands = _brands;
+    final categories = _categories;
+    final models = _models;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

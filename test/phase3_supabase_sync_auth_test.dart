@@ -111,7 +111,7 @@ void main() {
       );
       expect(permanent.committed, isFalse);
       expect(permanent.transient, isFalse);
-      expect(permanent.errorCode, '42501');
+      expect(permanent.errorCode, '42501: permission denied');
     });
 
     test('offline sale keeps the Phase 1 RPC name', () {

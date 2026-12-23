@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../local/local_stock_delta_ledger.dart';
 import '../local/phase1_db.dart';
 import 'conflict_mapper.dart';
 import 'sync_transport.dart';
@@ -244,6 +245,10 @@ class SyncEngine {
         .getSingleOrNull();
     var cursor = cursorRow?.lastSyncSeq ?? 0;
     var appliedRows = 0;
+    // Highest server revision actually applied in this run. A poisoned cursor
+    // (from an old bug) can be far ahead of the server sequence and make every
+    // row look "already known"; deltas must not be confirmed from that.
+    var maxAppliedSeq = 0;
 
     for (var page = 0; page < maxPullPagesPerTable; page++) {
       final appliedBeforePage = appliedRows;
@@ -263,6 +268,7 @@ class SyncEngine {
           if (row.syncSeq <= txCursor) continue;
           await applier(row.data);
           txCursor = row.syncSeq;
+          if (row.syncSeq > maxAppliedSeq) maxAppliedSeq = row.syncSeq;
           appliedRows++;
           if (appliedRows % progressEveryRows == 0) {
             onRows?.call(appliedRows);
@@ -285,7 +291,42 @@ class SyncEngine {
       if (!pageData.hasMore) break;
     }
 
+    // `branch_stock` carries the server quantity that unconfirmed local deltas
+    // are added on top of. Only a revision actually applied in this run proves
+    // the server quantity reached this device, so a delta is confirmed up to
+    // that revision - never from the bare cursor, which an old runaway pull may
+    // have pushed far past the real server sequence.
+    if (table == 'branch_stock' && maxAppliedSeq > 0) {
+      await LocalStockDeltaLedger(db)
+          .confirmCommitted(throughSeq: maxAppliedSeq);
+    }
+
     return SyncPullReport(table: table, appliedRows: appliedRows, cursor: cursor);
+  }
+
+  /// Clears every pull cursor and the per-row `sync_seq` markers so the next
+  /// pull re-reads the whole server mirror.
+  ///
+  /// Safe because pull appliers are idempotent upserts keyed by document ids;
+  /// it repairs cursors left far ahead of the server sequence by the old
+  /// bootstrap fallback (which made every later server change invisible).
+  Future<void> resetPullState() async {
+    await db.transaction(() async {
+      await db.delete(db.syncCursors).go();
+      final tables = await db
+          .customSelect(
+            "select name from sqlite_master where type = 'table' "
+            "and name not like 'sqlite_%'",
+          )
+          .get();
+      for (final table in tables) {
+        final name = table.read<String>('name');
+        final columns = await db.customSelect('pragma table_info("$name")').get();
+        if (columns.any((c) => c.read<String>('name') == 'sync_seq')) {
+          await db.customStatement('update "$name" set sync_seq = 0');
+        }
+      }
+    });
   }
 
   /// Push first, then pull every requested table in order, reporting one

@@ -55,6 +55,7 @@ class LocalDatabaseBootstrap {
 
     await dataDirectory.create(recursive: true);
     final dbFile = File(p.join(dataDirectory.path, databaseFileName));
+    final restoredFile = File('${dbFile.path}.restored');
 
     if (!await keyFile.exists()) {
       if (await dbFile.exists()) {
@@ -66,6 +67,19 @@ class LocalDatabaseBootstrap {
         );
       }
       await keyFile.createKey();
+    }
+
+    // A restore never overwrites the live database: it writes the re-encrypted
+    // backup next to it (`.restored`), and it is applied here before opening,
+    // keeping one rollback copy of the previous database.
+    if (await restoredFile.exists()) {
+      if (await dbFile.exists()) {
+        final rollback = File('${dbFile.path}.pre_restore');
+        if (await rollback.exists()) await rollback.delete();
+        await dbFile.copy(rollback.path);
+        await dbFile.delete();
+      }
+      await restoredFile.rename(dbFile.path);
     }
 
     Uint8List key;
@@ -85,6 +99,12 @@ class LocalDatabaseBootstrap {
     try {
       // Forces an actual open + key check before reporting success.
       await database.customSelect('select 1').get();
+      // The effective-stock read model filters deltas by branch/product on
+      // every cart line; the table has no secondary index otherwise.
+      await database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_local_stock_deltas_branch_product '
+        'ON local_stock_deltas (branch_id, product_id);',
+      );
       return LocalDatabaseOpenResult(
         status: LocalDatabaseOpenStatus.opened,
         database: database,

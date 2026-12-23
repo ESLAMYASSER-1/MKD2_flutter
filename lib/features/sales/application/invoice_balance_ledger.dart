@@ -28,6 +28,9 @@ Future<int> returnedAgainstInvoice(Phase1Database db, String invoiceId) async {
 /// The original invoice row is never rewritten by a collection or a return;
 /// the receipts and return documents are the source of the settlement.
 Future<int> openAmountOf(Phase1Database db, LocalSalesInvoice invoice) async {
+  // A cancelled invoice and its reversal counter-document have nothing left
+  // to settle and must never be counted as open (or as credit) again.
+  if (invoice.status == 'reversed' || invoice.saleType == 'reversal') return 0;
   final allocated = await allocatedToInvoice(db, invoice.id);
   final returned = await returnedAgainstInvoice(db, invoice.id);
   final open =

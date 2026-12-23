@@ -283,6 +283,11 @@ class PosCheckoutService {
         ? 0
         : min(max(0, -customer.balancePiasters), grossRemaining);
     final remaining = grossRemaining - creditApplied;
+    // The server rejects an unpaid invoice without a customer (there is no one
+    // to collect the debt from), so the POS must ask for one up front.
+    if (remaining > 0 && request.customerId == null) {
+      throw ArgumentError('البيع الآجل أو الجزئي يتطلب اختيار عميل.');
+    }
 
     final paidCash = request.paymentMethod == 'cash' ? cashRetained : 0;
     final paidElectronic = request.paymentMethod == 'cash' ? 0 : cashRetained;
@@ -507,6 +512,9 @@ class PosCheckoutService {
               eventType: 'sync_sale',
               payloadJson: jsonEncode({
                 'p_client_tx_uuid': request.clientTxUuid,
+                // The server must keep this id: later documents (returns,
+                // deliveries, deposit cancel, reversal) reference it.
+                'p_invoice_id': request.invoiceId,
                 'p_invoice_number': request.invoiceNumber,
                 'p_branch_id': request.branchId,
                 'p_customer_id': request.customerId,

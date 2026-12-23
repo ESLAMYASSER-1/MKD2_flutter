@@ -354,5 +354,59 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
     });
+    testWidgets('factory reset asks for confirmation and calls back',
+        (tester) async {
+      var called = false;
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: SettingsPage(
+                db: db,
+                branchId: 'B1',
+                onFactoryReset: () async => called = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final listScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('إعادة صيانة وحذف البيانات المحلية'),
+        300,
+        scrollable: listScrollable,
+      );
+      await tester.ensureVisible(find.text('إعادة صيانة وحذف البيانات المحلية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إعادة صيانة وحذف البيانات المحلية'));
+      await tester.pumpAndSettle();
+
+      final confirm =
+          find.widgetWithText(FilledButton, 'حذف كل البيانات وإغلاق البرنامج');
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull,
+          reason: 'the confirmation word is required');
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'حذف',
+      );
+      await tester.pump();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(called, isTrue);
+    });
   });
 }

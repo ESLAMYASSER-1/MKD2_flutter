@@ -74,7 +74,9 @@ void main() {
       lines.where((l) => l.accountCode == '2101').single.debitPiasters,
       5000,
     );
-    final outbox = await db.select(db.syncOutbox).getSingle();
+    final outbox = await (db.select(db.syncOutbox)
+          ..where((t) => t.eventType.equals('sync_supplier_payment')))
+        .getSingle();
     expect(outbox.eventType, 'sync_supplier_payment');
   });
 

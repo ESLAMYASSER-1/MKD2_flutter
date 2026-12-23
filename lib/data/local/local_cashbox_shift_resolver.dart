@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -44,14 +46,36 @@ class LocalCashboxShiftResolver {
     final open = await findOpenShift(branchId);
     if (open != null) return open;
     final id = newId();
+    final tx = newId();
     await db
         .into(db.localCashboxShifts)
         .insert(
           LocalCashboxShiftsCompanion.insert(
             id: id,
+            clientTxUuid: Value(tx),
             branchId: Value(branchId),
             openedBy: Value(employeeId),
             openedAt: Value(at.toUtc()),
+          ),
+        );
+    // The server must know this shift under the same id, otherwise later
+    // expenses/close payloads (which carry the local shift id) are rejected.
+    await db.into(db.syncOutbox).insert(
+          SyncOutboxCompanion.insert(
+            id: newId(),
+            clientTxUuid: tx,
+            eventType: 'sync_shift_open_close',
+            payloadJson: jsonEncode({
+              'p_action': 'open',
+              'p_client_tx_uuid': tx,
+              'p_shift_id': id,
+              'p_branch_id': branchId,
+              'p_opened_by': employeeId,
+              'p_opening_cash_piasters': 0,
+              'p_opened_at': at.toUtc().toIso8601String(),
+              'p_sync_protocol_version': 1,
+            }),
+            createdAt: at.toUtc(),
           ),
         );
     return (db.select(

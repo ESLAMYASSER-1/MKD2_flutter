@@ -38,6 +38,7 @@ select set_config(
 set local role authenticated;
 select public.rpc_sync_sale(
   p_client_tx_uuid => 'e1e1e1e1-0000-0000-0000-000000000011',
+  p_invoice_id => 'e1e1e1e1-0000-0000-0000-000000000101',
   p_invoice_number => 'INV-SYNC-1',
   p_branch_id => '11111111-1111-1111-1111-111111111111',
   p_sync_protocol_version => 1,
@@ -65,6 +66,10 @@ select public.test_assert(
   (select count(*) from public.sales_invoices
    where invoice_number = 'INV-SYNC-1') = 1,
   'sale retry must not duplicate');
+select public.test_assert(
+  (select id = 'e1e1e1e1-0000-0000-0000-000000000101'::uuid
+   from public.sales_invoices where invoice_number = 'INV-SYNC-1'),
+  'the sale keeps the client invoice id for follow-up documents');
 select public.test_assert(
   (select total_piasters = 19000 and paid_piasters = 5000
       and remaining_piasters = 14000
@@ -224,6 +229,41 @@ begin
   end if;
 end $$;
 reset role;
+
+-- ===========================================================================
+-- 4) A completed sale is accepted even when stock goes negative
+-- ===========================================================================
+update public.branch_stock set quantity = 1
+where branch_id = '11111111-1111-1111-1111-111111111111'
+  and product_id = 'bbbbbbbb-0000-0000-0000-000000000001';
+
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+select public.rpc_sync_sale(
+  p_client_tx_uuid => 'e1e1e1e1-0000-0000-0000-000000000013',
+  p_invoice_number => 'INV-SYNC-3',
+  p_branch_id => '11111111-1111-1111-1111-111111111111',
+  p_sync_protocol_version => 1,
+  p_paid_piasters => 2000,
+  p_payment_method => 'cash',
+  p_client_created_at => now(),
+  p_items => '[{"product_id":"bbbbbbbb-0000-0000-0000-000000000001","quantity":2,"unit_price_piasters":1000}]'::jsonb
+);
+reset role;
+
+select public.test_assert(
+  (select quantity = -1 from public.branch_stock
+   where branch_id = '11111111-1111-1111-1111-111111111111'
+     and product_id = 'bbbbbbbb-0000-0000-0000-000000000001'),
+  'a completed sale must be accepted even when stock goes negative');
+select public.test_assert(
+  (select count(*) = 1 from public.sales_invoices
+   where invoice_number = 'INV-SYNC-3'),
+  'the shortage sale must be stored for Owner review');
 
 rollback;
 

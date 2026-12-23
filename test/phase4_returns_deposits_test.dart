@@ -302,6 +302,7 @@ void main() {
             invoiceNumber: 'DEP-000001',
             branchId: 'B1',
             employeeId: 'U1',
+            customerId: 'C1',
             lines: const [
               DepositLineInput(
                 productId: 'P1',
@@ -338,7 +339,9 @@ void main() {
       expect(effective.effectiveReservedThousandths, 2000);
       expect(effective.effectiveSellableThousandths, 8000);
 
-      final outbox = await db.select(db.syncOutbox).getSingle();
+      final outbox = await (db.select(db.syncOutbox)
+            ..where((t) => t.eventType.equals('sync_sale')))
+          .getSingle();
       expect(outbox.goodsPhysicallyMoved, isFalse);
 
       final journal = await db.select(db.localJournalLines).get();
@@ -354,12 +357,39 @@ void main() {
             invoiceNumber: 'DEP-000002',
             branchId: 'B1',
             employeeId: 'U1',
+            customerId: 'C1',
             lines: const [
               DepositLineInput(
                 productId: 'P1',
                 productCode: 'P-1',
                 productName: 'منتج 1',
                 quantityThousandths: 11000,
+                unitPricePiasters: 10000,
+              ),
+            ],
+            depositPaidPiasters: 1000,
+            clientCreatedAt: DateTime.utc(2026, 12, 21, 10),
+          ),
+        ),
+        throwsA(isA<DepositValidationException>()),
+      );
+    });
+
+    test('a reservation with a remainder requires a customer', () async {
+      await expectLater(
+        depositService().createDeposit(
+          PosDepositRequest(
+            invoiceId: 'DEP-INV-3',
+            clientTxUuid: 'DEP-TX-3',
+            invoiceNumber: 'DEP-000003',
+            branchId: 'B1',
+            employeeId: 'U1',
+            lines: const [
+              DepositLineInput(
+                productId: 'P1',
+                productCode: 'P-1',
+                productName: 'منتج 1',
+                quantityThousandths: 1000,
                 unitPricePiasters: 10000,
               ),
             ],

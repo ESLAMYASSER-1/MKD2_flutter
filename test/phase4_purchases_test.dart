@@ -101,7 +101,9 @@ void main() {
       10000,
     );
 
-    final outbox = await db.select(db.syncOutbox).getSingle();
+    final outbox = await (db.select(db.syncOutbox)
+          ..where((t) => t.eventType.equals('sync_purchase')))
+        .getSingle();
     expect(outbox.eventType, 'sync_purchase');
     expect(outbox.goodsPhysicallyMoved, isTrue);
   });
@@ -119,7 +121,12 @@ void main() {
   test('an employee device writes no owner journal', () async {
     await service.createPurchase(request(isOwnerDevice: false));
     expect(await db.select(db.localJournalEntries).get(), isEmpty);
-    expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    expect(
+      await (db.select(db.syncOutbox)
+            ..where((t) => t.eventType.equals('sync_purchase')))
+          .get(),
+      hasLength(1),
+    );
   });
 
   test('rejects empty lines, negative amounts and a zero total', () async {

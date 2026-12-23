@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -103,9 +104,12 @@ class PosReturnResult {
 /// Offline-capable sales return on the POS PC.
 ///
 /// Physical goods come back into stock (`+qty` movement and local delta), the
-/// customer gets a cash refund for what was already paid and/or their remaining
-/// debt is reduced. The 14-day window only flags the return; impossible
-/// quantities and cross-branch returns made offline are rejected.
+/// customer gets a cash refund for what was actually paid and/or their
+/// remaining debt is reduced. Refunds use the net (invoice-discount
+/// allocated) line value and are capped by the invoice's open debt plus what
+/// is still settled, so a discounted invoice can never refund more than was
+/// ever paid. The 14-day window only flags the return; impossible quantities
+/// and cross-branch returns made offline are rejected.
 class PosReturnService {
   final Phase1Database db;
   final String Function() newId;
@@ -120,6 +124,15 @@ class PosReturnService {
   static int _lineRefund(int soldQty, int lineNet, int returnQty) =>
       soldQty <= 0 ? 0 : ((lineNet * returnQty) + (soldQty ~/ 2)) ~/ soldQty;
 
+  Future<int> _cashRefundedForInvoice(String invoiceId) async {
+    final rows = await (db.select(db.localSalesReturns)
+          ..where((t) =>
+              t.originalInvoiceId.equals(invoiceId) &
+              t.status.equals('posted')))
+        .get();
+    return rows.fold<int>(0, (sum, row) => sum + row.cashRefundPiasters);
+  }
+
   Future<PosReturnResult> createReturn(PosReturnRequest request) async {
     if (request.lines.isEmpty) {
       throw const ReturnValidationException('اختر صنفاً واحداً على الأقل.');
@@ -130,23 +143,38 @@ class PosReturnService {
     if (invoice == null) {
       throw const ReturnValidationException('الفاتورة الأصلية غير موجودة.');
     }
+    if (invoice.status != 'posted') {
+      throw const ReturnValidationException(
+        'لا يمكن الاسترجاع من فاتورة ملغاة أو غير مرحّلة.',
+      );
+    }
+    if (invoice.saleType != 'standard') {
+      throw const ReturnValidationException(
+        'استرجاع فواتير الحجز يتم من شاشة الحجوزات.',
+      );
+    }
 
-    final lineResults = <PosReturnLineResult>[];
+    final invoiceItems = await (db.select(db.localSalesInvoiceItems)
+          ..where((t) => t.invoiceId.equals(request.originalInvoiceId)))
+        .get();
+    final itemsById = {for (final item in invoiceItems) item.id: item};
+    final goodsSubtotal =
+        invoiceItems.fold<int>(0, (sum, item) => sum + item.lineTotalPiasters);
+    final netGoodsTotal = max(0, invoice.subtotalPiasters - invoice.discountPiasters);
+
     final returnItems = <LocalSalesInvoiceItem>[];
-    final quantities = <int>[];
-    var totalReturn = 0;
+    final rawRefunds = <int>[];
+    var rawTotal = 0;
     var costOfReturned = 0;
     var flaggedOver14Days = false;
 
     for (final line in request.lines) {
       if (line.quantityThousandths <= 0) {
-        throw const ReturnValidationException('كمية الاسترجاع يجب أن تكون أكبر من صفر.');
+        throw const ReturnValidationException(
+          'كمية الاسترجاع يجب أن تكون أكبر من صفر.',
+        );
       }
-      final item = await (db.select(db.localSalesInvoiceItems)
-            ..where((t) =>
-                t.id.equals(line.invoiceItemId) &
-                t.invoiceId.equals(request.originalInvoiceId)))
-          .getSingleOrNull();
+      final item = itemsById[line.invoiceItemId];
       if (item == null) {
         throw const ReturnValidationException('بند الفاتورة غير موجود.');
       }
@@ -175,22 +203,19 @@ class PosReturnService {
       if (policy == ReturnValidationStatus.acceptedFlaggedOver14Days) {
         flaggedOver14Days = true;
       }
-      final refund = _lineRefund(
+      final grossLine = _lineRefund(
         sold,
         item.lineTotalPiasters,
         line.quantityThousandths,
       );
-      totalReturn += refund;
-      quantities.add(line.quantityThousandths);
+      // Allocate the invoice-level discount to the returned goods so a return
+      // is worth exactly what the customer paid for it, not more.
+      final refund = goodsSubtotal > 0
+          ? (grossLine * netGoodsTotal) ~/ goodsSubtotal
+          : grossLine;
+      rawTotal += refund;
+      rawRefunds.add(refund);
       returnItems.add(item);
-      lineResults.add(
-        PosReturnLineResult(
-          invoiceItemId: item.id,
-          productId: item.productId,
-          quantityThousandths: line.quantityThousandths,
-          refundPiasters: refund,
-        ),
-      );
 
       final cost = await (db.select(db.localSalesInvoiceItemCosts)
             ..where((t) => t.invoiceItemId.equals(item.id)))
@@ -204,24 +229,68 @@ class PosReturnService {
       }
     }
 
+    if (rawTotal <= 0) {
+      throw const ReturnValidationException('قيمة المرتجع صفر.');
+    }
+
     // The original invoice stays immutable: the return document is the link,
     // and the settled/open amounts are derived from the receipts and returns.
     final settledPaid = await settledAmountOf(db, invoice);
+    final alreadyRefunded = await _cashRefundedForInvoice(invoice.id);
     final openBefore = await openAmountOf(db, invoice);
+    final maxReturnable = openBefore + max<int>(0, settledPaid - alreadyRefunded);
+    if (maxReturnable <= 0) {
+      throw const ReturnValidationException(
+        'لا يوجد مبلغ متبقٍ يستحق الاسترجاع على هذه الفاتورة.',
+      );
+    }
+
+    var refunds = List<int>.from(rawRefunds);
+    var totalReturn = rawTotal;
+    if (rawTotal > maxReturnable) {
+      // Never refund more than the invoice is still worth.
+      var assigned = 0;
+      for (var i = 0; i < refunds.length; i++) {
+        if (i == refunds.length - 1) {
+          refunds[i] = maxReturnable - assigned;
+        } else {
+          refunds[i] = (rawRefunds[i] * maxReturnable) ~/ rawTotal;
+          assigned += refunds[i];
+        }
+      }
+      totalReturn = maxReturnable;
+    }
+
+    final lineResults = <PosReturnLineResult>[
+      for (var i = 0; i < returnItems.length; i++)
+        PosReturnLineResult(
+          invoiceItemId: returnItems[i].id,
+          productId: returnItems[i].productId,
+          quantityThousandths: request.lines[i].quantityThousandths,
+          refundPiasters: refunds[i],
+        ),
+    ];
+
     final journal = journalEngine.buildSalesReturn(
       receivingBranchId: request.branchId,
       goodsReturnPiasters: totalReturn,
       originalSaleCostTotalPiasters: costOfReturned,
-      returnedQtyThousandths: quantities.fold(0, (sum, qty) => sum + qty),
+      returnedQtyThousandths:
+          request.lines.fold(0, (sum, line) => sum + line.quantityThousandths),
       didPlumberInstall: false,
       commissionForReturnedGoodsPiasters: 0,
       plumberCurrentBalancePiasters: 0,
       isDeliveryPending: false,
       deliveryFeePiasters: 0,
-      invoiceTotalPaidPiasters: settledPaid,
+      invoiceTotalPaidPiasters: max(0, settledPaid - alreadyRefunded),
       invoiceRemainingDebtPiasters: openBefore,
       refundPaymentMethod: request.refundPaymentMethod,
     );
+    if (!journal.entry.isBalanced) {
+      throw const ReturnValidationException(
+        'تعذّر بناء قيد متوازن لهذا الاسترجاع. راجع قيمة الفاتورة والمدفوع.',
+      );
+    }
 
     final ledger = LocalStockDeltaLedger(db);
     late String shiftId;
@@ -258,9 +327,21 @@ class PosReturnService {
       for (var i = 0; i < returnItems.length; i++) {
         final item = returnItems[i];
         final line = lineResults[i];
+        // Re-read inside the transaction: another return may have run meanwhile.
+        final fresh = await (db.select(db.localSalesInvoiceItems)
+              ..where((t) => t.id.equals(item.id)))
+            .getSingle();
+        if (fresh.returnedQtyThousandths + line.quantityThousandths >
+            fresh.qtyThousandths) {
+          throw const ReturnValidationException(
+            'الكمية المطلوب استرجاعها تجاوزت المتبقي من الصنف.',
+          );
+        }
         final returnItemId = newId();
-        final unitRefund =
-            item.qtyThousandths <= 0 ? 0 : item.lineTotalPiasters * 1000 ~/ item.qtyThousandths;
+        final unitRefund = line.quantityThousandths <= 0
+            ? 0
+            : (line.refundPiasters * 1000 + line.quantityThousandths ~/ 2) ~/
+                line.quantityThousandths;
         await db.into(db.localSalesReturnItems).insert(
               LocalSalesReturnItemsCompanion.insert(
                 id: returnItemId,
@@ -277,7 +358,7 @@ class PosReturnService {
             .write(
           LocalSalesInvoiceItemsCompanion(
             returnedQtyThousandths: Value(
-              item.returnedQtyThousandths + line.quantityThousandths,
+              fresh.returnedQtyThousandths + line.quantityThousandths,
             ),
           ),
         );
@@ -301,6 +382,23 @@ class PosReturnService {
           productId: item.productId,
           qtyDeltaThousandths: line.quantityThousandths,
         );
+      }
+
+      // The return reduced debt, so the customer's balance must follow.
+      if (debtReduced > 0 && invoice.customerId != null) {
+        final customer = await (db.select(db.localCustomers)
+              ..where((t) => t.id.equals(invoice.customerId!)))
+            .getSingleOrNull();
+        if (customer != null) {
+          await (db.update(db.localCustomers)
+                ..where((t) => t.id.equals(customer.id)))
+              .write(
+            LocalCustomersCompanion(
+              balancePiasters: Value(customer.balancePiasters - debtReduced),
+              lastActivityAt: Value(request.clientCreatedAt.toUtc()),
+            ),
+          );
+        }
       }
 
       if (cashRefund > 0) {

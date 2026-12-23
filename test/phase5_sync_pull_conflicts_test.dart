@@ -196,4 +196,87 @@ void main() {
     expect(rows.single.name, 'منتج السيرفر');
     expect(rows.single.sellingPricePiasters, 1200);
   });
+
+  test('a pulled invoice keeps its customer, status and lines', () async {
+    final appliers = foundationPullAppliers(db);
+    await appliers['sales_invoices']!({
+      'id': 'INV-S1',
+      'client_tx_uuid': 'TX-S1',
+      'invoice_number': 'INV-S1',
+      'branch_id': 'B1',
+      'customer_id': 'C1',
+      'employee_id': 'U1',
+      'subtotal_piasters': 1000,
+      'discount_piasters': 100,
+      'total_piasters': 900,
+      'paid_piasters': 400,
+      'remaining_piasters': 500,
+      'sale_type': 'standard',
+      'status': 'posted',
+      'sync_seq': 7,
+      'client_created_at': '2026-12-22T00:00:00Z',
+    });
+
+    final invoice = await db.select(db.localSalesInvoices).getSingle();
+    expect(invoice.customerId, 'C1');
+    expect(invoice.employeeId, 'U1');
+    expect(invoice.remainingPiasters, 500);
+    expect(invoice.status, 'posted');
+    expect(invoice.saleType, 'standard');
+
+    await appliers['sales_invoice_items']!({
+      'id': 'ITEM-S1',
+      'invoice_id': 'INV-S1',
+      'product_id': 'P1',
+      'quantity': 2,
+      'unit_price_piasters': 500,
+      'line_total_piasters': 1000,
+      'discount_piasters': 0,
+      'cost_piasters_at_sale': 300,
+      'delivered_qty': 0,
+      'cancelled_qty': 0,
+      'returned_qty': 0,
+      'warranty_months': 12,
+      'sync_seq': 8,
+    });
+
+    final item = await db.select(db.localSalesInvoiceItems).getSingle();
+    expect(item.qtyThousandths, 2000);
+    expect(item.warrantyMonths, 12);
+    final cost = await db.select(db.localSalesInvoiceItemCosts).getSingle();
+    expect(cost.costPiastersAtSale, 300);
+  });
+
+  test('pulled collections and allocations reach the customer history',
+      () async {
+    final appliers = foundationPullAppliers(db);
+    await appliers['sales_payments']!({
+      'id': 'PAY-S1',
+      'client_tx_uuid': 'TX-PAY-S1',
+      'receipt_number': 'RCPT-S1',
+      'customer_id': 'C1',
+      'branch_id': 'B1',
+      'amount_piasters': 500,
+      'direction': 'inflow',
+      'payment_method': 'cash',
+      'status': 'posted',
+      'created_at': '2026-12-22T10:00:00Z',
+      'sync_seq': 9,
+    });
+    await appliers['payment_allocations']!({
+      'id': 'ALLOC-S1',
+      'payment_id': 'PAY-S1',
+      'invoice_id': 'INV-S1',
+      'amount_piasters': 500,
+      'created_at': '2026-12-22T10:00:00Z',
+      'sync_seq': 9,
+    });
+
+    final payment = await db.select(db.localSalesPayments).getSingle();
+    expect(payment.customerId, 'C1');
+    expect(payment.amountPiasters, 500);
+    final allocation =
+        await db.select(db.localPaymentAllocations).getSingle();
+    expect(allocation.invoiceId, 'INV-S1');
+  });
 }

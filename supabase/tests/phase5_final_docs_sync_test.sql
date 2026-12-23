@@ -238,6 +238,50 @@ select public.test_assert(
        or (l.account_code = '1301' and l.debit_piasters = 3000))) = 4,
   'invoice reversal must mirror the sale journal');
 
+-- ===========================================================================
+-- 5) Reversal restores the customer balance of a partially paid sale
+-- ===========================================================================
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+select public.rpc_sync_sale(
+  p_client_tx_uuid => 'e9e9e9e9-0000-0000-0000-000000000011',
+  p_invoice_number => 'INV-REV-2',
+  p_branch_id => '11111111-1111-1111-1111-111111111111',
+  p_sync_protocol_version => 1,
+  p_customer_id => 'cccccccc-0000-0000-0000-000000000001',
+  p_paid_piasters => 5000,
+  p_payment_method => 'cash',
+  p_client_created_at => now(),
+  p_items => '[{"product_id":"bbbbbbbb-0000-0000-0000-000000000001","quantity":1,"unit_price_piasters":20000}]'::jsonb
+);
+select public.rpc_sync_document_reversal(
+  p_client_tx_uuid => 'e9e9e9e9-0000-0000-0000-000000000012',
+  p_branch_id => '11111111-1111-1111-1111-111111111111',
+  p_sync_protocol_version => 1,
+  p_original_invoice_id => (
+    select id from public.sales_invoices where invoice_number = 'INV-REV-2'
+  ),
+  p_reversal_invoice_id => 'e9e9e9e9-0000-0000-0000-000000000102',
+  p_reason => 'اختبار',
+  p_client_created_at => now()
+);
+reset role;
+
+select public.test_assert(
+  (select balance_piasters = 0 from public.customers
+   where id = 'cccccccc-0000-0000-0000-000000000001'),
+  'invoice reversal must clear the balance the sale created');
+select public.test_assert(
+  (select count(*) from public.cashbox_movements
+   where source_type = 'invoice_cancel'
+     and direction = 'out'
+     and amount_piasters = 5000) = 1,
+  'invoice reversal must hand back only the cash received');
+
 rollback;
 
 do $$ begin raise notice 'Phase 5 final sync tests passed.'; end $$;

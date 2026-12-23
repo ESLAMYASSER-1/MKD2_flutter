@@ -113,13 +113,9 @@ class PosCreditPaymentService {
       left -= take;
     }
     final allocated = request.amountPiasters - left;
-    // Apply the payment to the stored balance without erasing an existing
-    // credit, then keep the unallocated excess as customer credit.
-    final excess = request.amountPiasters - allocated;
-    final appliedToBalance =
-        max(0, min(customer.balancePiasters, request.amountPiasters));
-    final balanceAfter =
-        customer.balancePiasters - appliedToBalance - excess;
+    // A payment is cash in and reduces the customer's net balance by the whole
+    // amount; whatever was not allocated stays as credit (a negative balance).
+    final balanceAfter = customer.balancePiasters - request.amountPiasters;
 
     final journal = JournalEntrySpec(
       description: 'تحصيل من عميل',

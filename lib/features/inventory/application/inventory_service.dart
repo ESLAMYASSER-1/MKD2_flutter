@@ -74,12 +74,12 @@ class InventoryService {
     String branchId, {
     String query = '',
     ProductFilter filter = const ProductFilter(),
-    int limit = 500,
+    int? limit,
     bool includeCosts = false,
   }) async {
     final select = db.select(db.localProducts)
-      ..orderBy([(t) => OrderingTerm.asc(t.name)])
-      ..limit(limit);
+      ..orderBy([(t) => OrderingTerm.asc(t.name)]);
+    if (limit != null) select.limit(limit);
     final table = db.localProducts;
     Expression<bool>? predicate;
     void add(Expression<bool> expression) {

@@ -10,6 +10,17 @@ int _thousandths(Object? value) {
   return ((double.tryParse('${value ?? 0}') ?? 0) * 1000).round();
 }
 
+int _int(Object? value, [int fallback = 0]) {
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}') ?? fallback;
+}
+
+int? _intOrNull(Object? value) {
+  if (value == null) return null;
+  if (value is num) return value.toInt();
+  return int.tryParse('$value');
+}
+
 int _seqOf(Map<String, Object?> row) =>
     (row['sync_seq'] as num?)?.toInt() ?? 0;
 
@@ -104,7 +115,6 @@ Map<String, PullRowApplier> foundationPullAppliers(Phase1Database db) => {
         final serverId = row['id'] as String;
         final clientTx = row['client_tx_uuid'] as String;
         final invoiceNumber = row['invoice_number'] as String;
-        final createdAt = row['client_created_at'];
         // The server assigns its own invoice id, so a sale pushed from this PC
         // comes back under another id. Reconcile on client_tx_uuid (then the
         // invoice number) instead of violating the UNIQUE constraints.
@@ -117,7 +127,7 @@ Map<String, PullRowApplier> foundationPullAppliers(Phase1Database db) => {
                 .where((m) => m.clientTxUuid == clientTx)
                 .firstOrNull ??
             matches.firstOrNull;
-        final incomingSeq = (row['sync_seq'] as num?)?.toInt() ?? 0;
+        final incomingSeq = _seqOf(row);
         // Already synced at this (or a newer) server revision: skip the write.
         if (existing != null &&
             incomingSeq > 0 &&
@@ -125,26 +135,33 @@ Map<String, PullRowApplier> foundationPullAppliers(Phase1Database db) => {
             existing.syncStatus == 'synced') {
           return;
         }
+        final createdAt =
+            _dateTime(row['client_created_at']) ??
+                _dateTime(row['server_created_at']) ??
+                DateTime.utc(1970);
         LocalSalesInvoicesCompanion values(String id) =>
             LocalSalesInvoicesCompanion(
               id: Value(id),
               clientTxUuid: Value(clientTx),
               invoiceNumber: Value(invoiceNumber),
               branchId: Value(row['branch_id'] as String),
-              totalPiasters: Value((row['total_piasters'] as num).toInt()),
-              paidPiasters: Value((row['paid_piasters'] as num).toInt()),
-              remainingPiasters: row['remaining_piasters'] == null
-                  ? const Value.absent()
-                  : Value((row['remaining_piasters'] as num).toInt()),
+              customerId: Value(row['customer_id'] as String?),
+              employeeId: Value(row['employee_id'] as String?),
+              saleType: Value(row['sale_type'] as String? ?? 'standard'),
+              status: Value(row['status'] as String? ?? 'posted'),
+              subtotalPiasters: Value(_int(row['subtotal_piasters'])),
+              discountPiasters: Value(_int(row['discount_piasters'])),
+              taxPiasters: Value(_int(row['tax_piasters'])),
+              totalPiasters: Value(_int(row['total_piasters'])),
+              paidPiasters: Value(_int(row['paid_piasters'])),
+              remainingPiasters: Value(_int(row['remaining_piasters'])),
+              convertedFromQuotationId:
+                  Value(row['converted_from_quotation_id'] as String?),
+              reversalOf: Value(row['reversal_of'] as String?),
               syncStatus: const Value('synced'),
               syncSeq: Value(incomingSeq),
-              clientCreatedAt: createdAt == null
-                  ? const Value.absent()
-                  : Value(
-                      createdAt is DateTime
-                          ? createdAt
-                          : DateTime.parse(createdAt as String),
-                    ),
+              clientCreatedAt: Value(createdAt),
+              serverCreatedAt: Value(_dateTime(row['server_created_at'])),
             );
         if (existing != null) {
           await (db.update(db.localSalesInvoices)
@@ -155,6 +172,175 @@ Map<String, PullRowApplier> foundationPullAppliers(Phase1Database db) => {
         await db
             .into(db.localSalesInvoices)
             .insertOnConflictUpdate(values(serverId));
+      },
+      // Invoice lines are what returns, cancellations and reprints work from;
+      // without them a pulled invoice is an empty header.
+      'sales_invoice_items': (row) async {
+        final id = row['id'] as String;
+        final incoming = _seqOf(row);
+        final existing = await (db.select(db.localSalesInvoiceItems)
+              ..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+        if (existing != null && _unchanged(incoming, existing.syncSeq)) return;
+        await db.into(db.localSalesInvoiceItems).insertOnConflictUpdate(
+              LocalSalesInvoiceItemsCompanion(
+                id: Value(id),
+                invoiceId: Value(row['invoice_id'] as String),
+                productId: Value(row['product_id'] as String),
+                parentSetProductId: Value(row['parent_set_product_id'] as String?),
+                sourceBranchId: Value(row['source_branch_id'] as String?),
+                qtyThousandths: Value(_thousandths(row['quantity'])),
+                deliveredQtyThousandths: Value(_thousandths(row['delivered_qty'])),
+                cancelledQtyThousandths: Value(_thousandths(row['cancelled_qty'])),
+                returnedQtyThousandths: Value(_thousandths(row['returned_qty'])),
+                unitPricePiasters: Value(_int(row['unit_price_piasters'])),
+                discountPiasters: Value(_int(row['discount_piasters'])),
+                lineTotalPiasters: Value(_int(row['line_total_piasters'])),
+                warrantyMonths: Value(_int(row['warranty_months'])),
+                warrantyStartDate: Value(_dateTime(row['warranty_start_date'])),
+                warrantyEndDate: Value(_dateTime(row['warranty_end_date'])),
+                updatedAt: Value(_dateTime(row['updated_at'])),
+                syncSeq: Value(incoming),
+              ),
+            );
+        final cost = _intOrNull(row['cost_piasters_at_sale']);
+        if (cost != null) {
+          await db.into(db.localSalesInvoiceItemCosts).insertOnConflictUpdate(
+                LocalSalesInvoiceItemCostsCompanion(
+                  invoiceItemId: Value(id),
+                  costPiastersAtSale: Value(cost),
+                  syncSeq: Value(incoming),
+                ),
+              );
+        }
+      },
+      // Collections / receipts, so customer statements and reprints exist on
+      // every PC.
+      'sales_payments': (row) async {
+        final id = row['id'] as String;
+        final incoming = _seqOf(row);
+        final existing = await (db.select(db.localSalesPayments)
+              ..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+        if (existing != null && _unchanged(incoming, existing.syncSeq)) return;
+        final at = _dateTime(row['created_at']);
+        await db.into(db.localSalesPayments).insertOnConflictUpdate(
+              LocalSalesPaymentsCompanion(
+                id: Value(id),
+                clientTxUuid: Value(row['client_tx_uuid'] as String?),
+                receiptNumber: Value(row['receipt_number'] as String?),
+                invoiceId: Value(row['invoice_id'] as String?),
+                customerId: Value(row['customer_id'] as String?),
+                branchId: Value(row['branch_id'] as String?),
+                shiftId: Value(row['shift_id'] as String?),
+                employeeId: Value(row['employee_id'] as String?),
+                paymentMethod: Value(row['payment_method'] as String?),
+                amountPiasters: Value(_int(row['amount_piasters'])),
+                direction: Value(row['direction'] as String? ?? 'inflow'),
+                isDeposit: Value(row['is_deposit'] == true),
+                status: Value(row['status'] as String? ?? 'posted'),
+                reversalOf: Value(row['reversal_of'] as String?),
+                clientCreatedAt: Value(at),
+                serverCreatedAt: Value(at),
+                syncSeq: Value(incoming),
+              ),
+            );
+      },
+      'payment_allocations': (row) async {
+        final id = row['id'] as String;
+        final incoming = _seqOf(row);
+        final existing = await (db.select(db.localPaymentAllocations)
+              ..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+        if (existing != null && _unchanged(incoming, existing.syncSeq)) return;
+        await db.into(db.localPaymentAllocations).insertOnConflictUpdate(
+              LocalPaymentAllocationsCompanion(
+                id: Value(id),
+                paymentId: Value(row['payment_id'] as String),
+                invoiceId: Value(row['invoice_id'] as String?),
+                installmentId: Value(row['installment_id'] as String?),
+                openingBalanceId: Value(row['opening_balance_id'] as String?),
+                amountPiasters: Value(_int(row['amount_piasters'])),
+                createdAt: Value(_dateTime(row['created_at'])),
+                syncSeq: Value(incoming),
+              ),
+            );
+      },
+      'sales_returns': (row) async {
+        final id = row['id'] as String;
+        final incoming = _seqOf(row);
+        final existing = await (db.select(db.localSalesReturns)
+              ..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+        if (existing != null && _unchanged(incoming, existing.syncSeq)) return;
+        await db.into(db.localSalesReturns).insertOnConflictUpdate(
+              LocalSalesReturnsCompanion(
+                id: Value(id),
+                clientTxUuid: Value(row['client_tx_uuid'] as String?),
+                returnNumber: Value(row['return_number'] as String?),
+                originalInvoiceId: Value(row['original_invoice_id'] as String?),
+                receivingBranchId: Value(row['receiving_branch_id'] as String?),
+                shiftId: Value(row['shift_id'] as String?),
+                employeeId: Value(row['employee_id'] as String?),
+                reason: Value(row['reason'] as String?),
+                status: Value(row['status'] as String? ?? 'posted'),
+                refundPaymentMethod:
+                    Value(row['refund_payment_method'] as String? ?? 'cash'),
+                totalReturnPiasters: Value(_int(row['total_return_piasters'])),
+                clientCreatedAt: Value(
+                  _dateTime(row['client_created_at']) ??
+                      _dateTime(row['created_at']),
+                ),
+                syncSeq: Value(incoming),
+              ),
+            );
+      },
+      'sales_return_items': (row) async {
+        final id = row['id'] as String;
+        final incoming = _seqOf(row);
+        final existing = await (db.select(db.localSalesReturnItems)
+              ..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+        if (existing != null && _unchanged(incoming, existing.syncSeq)) return;
+        await db.into(db.localSalesReturnItems).insertOnConflictUpdate(
+              LocalSalesReturnItemsCompanion(
+                id: Value(id),
+                returnId: Value(row['return_id'] as String),
+                originalItemId: Value(row['original_item_id'] as String?),
+                productId: Value(row['product_id'] as String?),
+                quantityThousandths: Value(_thousandths(row['quantity'])),
+                unitRefundPiasters: Value(_int(row['unit_refund_piasters'])),
+                netUnitRefundPiasters:
+                    Value(_int(row['net_unit_refund_piasters'],
+                        _int(row['unit_refund_piasters']))),
+                updatedAt: Value(_dateTime(row['updated_at'])),
+                syncSeq: Value(incoming),
+              ),
+            );
+      },
+      'installment_schedules': (row) async {
+        final id = row['id'] as String;
+        final incoming = _seqOf(row);
+        final existing = await (db.select(db.localInstallmentSchedules)
+              ..where((t) => t.id.equals(id)))
+            .getSingleOrNull();
+        if (existing != null && _unchanged(incoming, existing.syncSeq)) return;
+        await db.into(db.localInstallmentSchedules).insertOnConflictUpdate(
+              LocalInstallmentSchedulesCompanion(
+                id: Value(id),
+                invoiceId: Value(row['invoice_id'] as String?),
+                openingBalanceId: Value(row['opening_balance_id'] as String?),
+                branchId: Value(row['branch_id'] as String?),
+                customerId: Value(row['customer_id'] as String?),
+                isOpening: Value(row['is_opening'] == true),
+                installmentNo: Value(_int(row['installment_no'], 1)),
+                dueDate: Value(_dateTime(row['due_date'])),
+                amountPiasters: Value(_int(row['amount_piasters'])),
+                paidPiasters: Value(_int(row['paid_piasters'])),
+                status: Value(row['status'] as String? ?? 'pending'),
+                syncSeq: Value(incoming),
+              ),
+            );
       },
       // --- Master data -------------------------------------------------------
       'branches': (row) async {

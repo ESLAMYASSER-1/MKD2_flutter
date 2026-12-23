@@ -86,7 +86,9 @@ void main() {
     expect(cash.direction, 'in');
     expect(cash.amountPiasters, 5000);
 
-    final outbox = await db.select(db.syncOutbox).getSingle();
+    final outbox = await (db.select(db.syncOutbox)
+          ..where((t) => t.eventType.equals('sync_payment')))
+        .getSingle();
     expect(outbox.eventType, 'sync_payment');
   });
 
@@ -97,13 +99,13 @@ void main() {
     expect(result.customerBalanceAfterPiasters, -2000);
   });
 
-  test('an existing credit survives a fully allocated payment', () async {
+  test('an existing credit is reduced by the full payment', () async {
     await (db.update(db.localCustomers)
           ..where((t) => t.id.equals('C1')))
         .write(const LocalCustomersCompanion(balancePiasters: Value(-2000)));
     final result = await service.pay(request(amount: 5000));
     expect(result.unallocatedPiasters, 0);
-    expect(result.customerBalanceAfterPiasters, -2000);
+    expect(result.customerBalanceAfterPiasters, -7000);
   });
 
   test('rejects a non-positive amount', () async {

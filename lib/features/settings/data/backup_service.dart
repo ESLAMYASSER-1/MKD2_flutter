@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../../../core/security/backup_crypto.dart';
+import '../../../data/local/phase1_db.dart';
 import '../domain/backup_policy.dart';
 
 class BackupException implements Exception {
@@ -51,7 +54,8 @@ class BackupManifest {
         'pbkdf2Iterations': pbkdf2Iterations,
         'schemaVersion': schemaVersion,
         'appVersion': appVersion,
-        'restore': 'Owner restore tool: passphrase + latest backup',
+        'contents': 'plaintext SQLite snapshot, encrypted with the recovery passphrase',
+        'restore': 'Owner restore tool: passphrase + latest backup, then restart the app',
       };
 }
 
@@ -70,8 +74,13 @@ class BackupResult {
 }
 
 class RestoreResult {
+  /// The re-encrypted database waiting to be applied on the next start
+  /// (`<database>.restored`). The live database is never overwritten.
   final File targetDatabaseFile;
   final int restoredBytes;
+
+  /// The rollback copy is made by the database bootstrap when it applies the
+  /// restored file to the closed database (never while it is open).
   final File? rollbackCopy;
 
   const RestoreResult({
@@ -83,9 +92,15 @@ class RestoreResult {
 
 /// Encrypted Owner backup + restore tool.
 ///
-/// The second location is a second directory in the foundation (in production it
-/// can be an external/network drive). A backup is the encrypted database bytes
-/// plus a JSON manifest; the DPAPI-protected key file is never copied.
+/// A backup is a **consistent plaintext snapshot** of the database (taken with
+/// `VACUUM INTO` on the live connection when one is supplied), encrypted with
+/// AES-256-GCM under the Owner's recovery passphrase, plus a JSON manifest.
+///
+/// A restore decrypts the snapshot, verifies it as a SQLite database, and
+/// re-encrypts it with this machine's DPAPI-protected local key into
+/// `<database>.restored`. `LocalDatabaseBootstrap` applies it on the next start,
+/// so an open database is never overwritten. The DPAPI key itself is never part
+/// of a backup.
 class BackupService {
   static const List<int> _sqliteHeader = [
     0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66,
@@ -97,16 +112,24 @@ class BackupService {
   final BackupCrypto crypto;
   final DateTime Function() nowUtc;
 
+  /// Reads this machine's local database key **as the string passed to
+  /// `PRAGMA key`** (the hex form). Required to decrypt a live snapshot and to
+  /// re-encrypt a restored one.
+  final Future<String> Function()? databaseKeyProvider;
+
   BackupService({
     required this.primaryDirectory,
     required this.secondLocationDirectory,
     this.crypto = const BackupCrypto(),
+    this.databaseKeyProvider,
     DateTime Function()? nowUtc,
   }) : nowUtc = nowUtc ?? (() => DateTime.now().toUtc());
 
   Future<BackupResult> createBackup({
     required File databaseFile,
     required String passphrase,
+    Phase1Database? liveDatabase,
+    Directory? targetDirectory,
     bool isMonthly = false,
     int schemaVersion = 4,
     String appVersion = '1.0.0',
@@ -114,15 +137,22 @@ class BackupService {
     if (!await databaseFile.exists()) {
       throw BackupException('Database file not found: ${databaseFile.path}');
     }
-    final plaintext = await databaseFile.readAsBytes();
+    final plaintext = liveDatabase == null
+        ? await databaseFile.readAsBytes()
+        : await _consistentSnapshot(liveDatabase);
     final encrypted = crypto.encrypt(plaintext: plaintext, passphrase: passphrase);
     final createdAt = nowUtc().toUtc();
     final fileName = backupFileName(createdAt: createdAt, isMonthly: isMonthly);
 
-    final primaryFile = File(p.join(primaryDirectory.path, fileName));
-    final secondFile = File(p.join(secondLocationDirectory.path, fileName));
+    // A user-chosen destination replaces both managed locations.
+    final primary = targetDirectory ?? primaryDirectory;
+    final second = targetDirectory ?? secondLocationDirectory;
+    final primaryFile = File(p.join(primary.path, fileName));
+    final secondFile = File(p.join(second.path, fileName));
     await _writeAtomic(primaryFile, encrypted);
-    await _writeAtomic(secondFile, encrypted);
+    if (secondFile.path != primaryFile.path) {
+      await _writeAtomic(secondFile, encrypted);
+    }
 
     final manifest = BackupManifest(
       fileName: fileName,
@@ -139,21 +169,60 @@ class BackupService {
       const JsonEncoder.withIndent('  ').convert(manifest.toJson()),
     );
     await _writeAtomic(
-      File(p.join(primaryDirectory.path, '$fileName${BackupPolicy.manifestExtension}')),
+      File(p.join(primary.path, '$fileName${BackupPolicy.manifestExtension}')),
       manifestBytes,
     );
     await _writeAtomic(
-      File(p.join(secondLocationDirectory.path, '$fileName${BackupPolicy.manifestExtension}')),
+      File(p.join(second.path, '$fileName${BackupPolicy.manifestExtension}')),
       manifestBytes,
     );
 
-    final deleted = await _applyRetention();
+    final deleted = await _applyRetention(
+      primary,
+      includeSecondLocation: targetDirectory == null,
+    );
     return BackupResult(
       file: primaryFile,
       secondLocationFile: secondFile,
       manifest: manifest,
       deletedFiles: deleted,
     );
+  }
+
+  /// A consistent snapshot of the live database.
+  ///
+  /// Reading the database file while the app is running can capture a torn
+  /// page set (a write in flight). `VACUUM INTO` runs through the open
+  /// connection, so it waits for any running transaction and writes a complete
+  /// copy. The copy keeps the source encryption, so it is decrypted afterwards
+  /// (the backup itself is encrypted with the recovery passphrase).
+  Future<Uint8List> _consistentSnapshot(Phase1Database liveDatabase) async {
+    final key = databaseKeyProvider == null ? null : await databaseKeyProvider!();
+    if (key == null) {
+      throw const BackupException(
+        'A local database key is required to back up a live database.',
+      );
+    }
+    final tempDir = await Directory.systemTemp.createTemp('mkd2_backup_snapshot_');
+    final snapshot = File(p.join(tempDir.path, 'snapshot.db'));
+    try {
+      final escaped = snapshot.path.replaceAll("'", "''");
+      await liveDatabase.customStatement("VACUUM INTO '$escaped';");
+      final database = sqlite.sqlite3.open(snapshot.path);
+      try {
+        database.execute("PRAGMA key = '${key.replaceAll("'", "''")}';");
+        database.execute("PRAGMA rekey = '';");
+      } finally {
+        database.close();
+      }
+      return await snapshot.readAsBytes();
+    } finally {
+      try {
+        await tempDir.delete(recursive: true);
+      } on FileSystemException {
+        // Best-effort cleanup; the snapshot is already in memory.
+      }
+    }
   }
 
   Future<RestoreResult> restoreBackup({
@@ -173,31 +242,101 @@ class BackupService {
       );
     }
 
-    File? rollback;
-    if (await targetDatabaseFile.exists()) {
-      rollback = File('${targetDatabaseFile.path}.pre_restore');
-      await targetDatabaseFile.copy(rollback.path);
+    final tempDir = await Directory.systemTemp.createTemp('mkd2_restore_');
+    final temp = File(p.join(tempDir.path, 'restored.db'));
+    try {
+      await temp.writeAsBytes(plaintext, flush: true);
+      _verifySqliteDatabase(temp);
+
+      final restored = File('${targetDatabaseFile.path}.restored');
+      final key = databaseKeyProvider == null ? null : await databaseKeyProvider!();
+      if (key == null) {
+        await _writeAtomic(restored, plaintext);
+      } else {
+        await _reEncryptToLocalKey(source: temp, target: restored, key: key);
+      }
+      return RestoreResult(
+        targetDatabaseFile: restored,
+        restoredBytes: plaintext.length,
+      );
+    } finally {
+      try {
+        await tempDir.delete(recursive: true);
+      } on FileSystemException {
+        // Best-effort cleanup.
+      }
     }
-    await _writeAtomic(targetDatabaseFile, plaintext);
-    return RestoreResult(
-      targetDatabaseFile: targetDatabaseFile,
-      restoredBytes: plaintext.length,
-      rollbackCopy: rollback,
-    );
   }
 
   Future<File?> latestBackup() async {
     final candidates = await _listBackups(primaryDirectory);
     if (candidates.isEmpty) return null;
+    candidates.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return File(candidates.first.path);
   }
 
-  Future<List<String>> _applyRetention() async {
+  static void _verifySqliteDatabase(File file) {
+    sqlite.Database? database;
+    try {
+      database = sqlite.sqlite3.open(file.path);
+      final result = database.select('PRAGMA integrity_check;');
+      final value = result.isEmpty ? '' : '${result.first.values.first}';
+      if (value != 'ok') {
+        throw BackupException(
+          'Restored database failed its integrity check: $value',
+        );
+      }
+    } on sqlite.SqliteException catch (error) {
+      throw BackupException(
+        'Restored data is not a readable SQLite database: $error',
+      );
+    } finally {
+      database?.close();
+    }
+  }
+
+  /// Re-encrypts the plaintext snapshot with the local database key so it can
+  /// replace `mkd2_local.db` (which is opened with that key).
+  static Future<void> _reEncryptToLocalKey({
+    required File source,
+    required File target,
+    required String key,
+  }) async {
+    await _writeAtomic(target, await source.readAsBytes());
+
+    var database = sqlite.sqlite3.open(target.path);
+    try {
+      database.execute("PRAGMA rekey = '${key.replaceAll("'", "''")}';");
+    } finally {
+      database.close();
+    }
+
+    // The file must now be encrypted and readable only with the local key.
+    database = sqlite.sqlite3.open(target.path);
+    try {
+      database.execute("PRAGMA key = '${key.replaceAll("'", "''")}';");
+      database.select('select count(*) from sqlite_master;');
+    } on sqlite.SqliteException catch (error) {
+      throw BackupException(
+        'The restored database could not be re-encrypted for this machine: $error',
+      );
+    } finally {
+      database.close();
+    }
+  }
+
+  Future<List<String>> _applyRetention(
+    Directory primaryDirectory, {
+    bool includeSecondLocation = true,
+  }) async {
     final existing = await _listBackups(primaryDirectory);
     final plan = planBackupRetention(existing: existing);
     final deleted = <String>[];
     for (final file in plan.delete) {
-      for (final directory in [primaryDirectory, secondLocationDirectory]) {
+      for (final directory in [
+        primaryDirectory,
+        if (includeSecondLocation) secondLocationDirectory,
+      ]) {
         final target = File(p.join(directory.path, p.basename(file.path)));
         if (await target.exists()) {
           await target.delete();
