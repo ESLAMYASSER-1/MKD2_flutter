@@ -7,6 +7,7 @@ import 'package:shop_manager/data/local/phase1_db.dart';
 import 'package:shop_manager/features/sales/application/pos_checkout_service.dart';
 import 'package:shop_manager/features/sales/application/pos_invoice_cancel_service.dart';
 import 'package:shop_manager/features/sales/application/pos_return_service.dart';
+import 'package:shop_manager/features/sales/presentation/invoice_actions.dart';
 
 void main() {
   late Phase1Database db;
@@ -195,6 +196,49 @@ void main() {
     final customer = await db.select(db.localCustomers).getSingle();
     expect(customer.balancePiasters, 0);
     expect(await db.select(db.localCashboxMovements).get(), isEmpty);
+  });
+
+  test('a cancelled invoice prints as a cancelled document', () async {
+    await sell();
+    await PosInvoiceCancelService(db: db, newId: nextId).cancel(cancelRequest());
+    final products = {
+      for (final product in await db.select(db.localProducts).get())
+        product.id: product,
+    };
+
+    final original = await (db.select(db.localSalesInvoices)
+          ..where((t) => t.id.equals('INV-1')))
+        .getSingle();
+    final originalDoc = invoiceDocument(
+      invoice: original,
+      items: await (db.select(db.localSalesInvoiceItems)
+            ..where((t) => t.invoiceId.equals('INV-1')))
+          .get(),
+      products: products,
+      storeName: 'المتجر',
+      branchName: 'B1',
+      employeeName: 'موظف',
+      customerName: 'عميل',
+      referenceNote: 'ألغيت',
+    );
+    expect(originalDoc.isCancelled, isTrue);
+    expect(originalDoc.documentTitle, 'فاتورة ملغاة');
+    expect(originalDoc.referenceNote, 'ألغيت');
+
+    final reversal = await (db.select(db.localSalesInvoices)
+          ..where((t) => t.id.equals('REV-1')))
+        .getSingle();
+    final reversalDoc = invoiceDocument(
+      invoice: reversal,
+      items: const [],
+      products: const {},
+      storeName: 'المتجر',
+      branchName: 'B1',
+      employeeName: 'موظف',
+      customerName: 'عميل',
+    );
+    expect(reversalDoc.isCancelled, isTrue);
+    expect(reversalDoc.documentTitle, 'مستند إلغاء فاتورة');
   });
 }
 

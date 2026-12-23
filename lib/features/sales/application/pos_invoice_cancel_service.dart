@@ -320,6 +320,35 @@ class PosInvoiceCancelService {
         }
       }
 
+      // The sale credited the plumber/driver accounts; a cancellation must
+      // take those payables back out.
+      final serviceRows = await (db.select(db.localSalesInvoiceServices)
+            ..where((t) => t.invoiceId.equals(invoice.id)))
+          .get();
+      for (final row in serviceRows) {
+        if (row.serviceType == 'plumber' && row.plumberId != null) {
+          await db.customUpdate(
+            'update local_plumbers '
+            'set balance_piasters = balance_piasters - ? where id = ?',
+            variables: [
+              Variable.withInt(row.amountPiasters),
+              Variable.withString(row.plumberId!),
+            ],
+            updates: {db.localPlumbers},
+          );
+        } else if (row.serviceType == 'delivery' && row.driverId != null) {
+          await db.customUpdate(
+            'update local_drivers '
+            'set balance_piasters = balance_piasters - ? where id = ?',
+            variables: [
+              Variable.withInt(row.amountPiasters),
+              Variable.withString(row.driverId!),
+            ],
+            updates: {db.localDrivers},
+          );
+        }
+      }
+
       await db.into(db.syncOutbox).insert(
             SyncOutboxCompanion.insert(
               id: newId(),

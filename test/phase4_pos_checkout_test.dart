@@ -5,6 +5,7 @@ import 'package:shop_manager/data/local/local_stock_delta_ledger.dart';
 import 'package:shop_manager/data/local/phase1_db.dart';
 import 'package:shop_manager/domain/accounting/accounting_journal_spec.dart';
 import 'package:shop_manager/features/sales/application/pos_checkout_service.dart';
+import 'package:shop_manager/features/sales/application/pos_invoice_cancel_service.dart';
 
 void main() {
   late Phase1Database db;
@@ -139,6 +140,66 @@ void main() {
     );
     expect(await db.select(db.localSalesInvoices).get(), isEmpty);
     expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test('services are stored, credited to the parties and reversed on cancel',
+      () async {
+    await db.into(db.localPlumbers).insert(
+          LocalPlumbersCompanion.insert(id: 'PL1', name: const Value('سباك')),
+        );
+    await db.into(db.localDrivers).insert(
+          LocalDriversCompanion.insert(id: 'D1', name: const Value('سائق')),
+        );
+
+    final result = await service.checkout(
+      request(plumberCommission: 3000, deliveryFee: 5000),
+    );
+
+    final rows = await db.select(db.localSalesInvoiceServices).get();
+    expect(rows, hasLength(2));
+    expect(
+      rows.map((row) => row.serviceType),
+      containsAll(['plumber', 'delivery']),
+    );
+    expect((await db.select(db.localPlumbers).getSingle()).balancePiasters, 3000);
+    expect((await db.select(db.localDrivers).getSingle()).balancePiasters, 5000);
+
+    final data = result.toPrintData(
+      storeName: 'المتجر',
+      branchName: 'الفرع',
+      employeeName: 'موظف',
+      customerName: 'عميل',
+      formattedDate: '2026-12-24',
+    );
+    expect(data.services, hasLength(2));
+    expect(data.servicesTotalPiasters, 8000);
+    expect(data.services.first.description, contains('تركيب سباك'));
+
+    final receipt = result.toServicesReceiptData(
+      storeName: 'المتجر',
+      branchName: 'الفرع',
+      employeeName: 'موظف',
+      customerName: 'عميل',
+      formattedDate: '2026-12-24',
+    );
+    expect(receipt.documentTitle, 'وصل خدمات');
+    expect(receipt.totalPiasters, 8000);
+    expect(receipt.lines, hasLength(2));
+    expect(receipt.referenceNote, contains(result.invoiceNumber));
+
+    await PosInvoiceCancelService(db: db).cancel(
+      PosInvoiceCancelRequest(
+        invoiceId: result.invoiceId,
+        reversalInvoiceId: 'REV-1',
+        clientTxUuid: 'TX-CAN',
+        branchId: 'B1',
+        employeeId: 'U1',
+        clientCreatedAt: DateTime.utc(2026, 12, 21, 11),
+        canCancelInvoice: true,
+      ),
+    );
+    expect((await db.select(db.localPlumbers).getSingle()).balancePiasters, 0);
+    expect((await db.select(db.localDrivers).getSingle()).balancePiasters, 0);
   });
 
   test('partial payment posts AR and keeps remaining', () async {

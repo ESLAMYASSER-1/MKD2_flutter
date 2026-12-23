@@ -19,10 +19,14 @@ Phase1InvoiceDocumentData invoiceDocument({
   required String employeeName,
   required String customerName,
   int? customerBalancePiasters,
+  List<Phase1ServiceLine> services = const [],
   int reprintCopy = 0,
   String documentTitle = 'فاتورة مبيعات',
-}) =>
-    Phase1InvoiceDocumentData(
+  String? referenceNote,
+}) {
+  final cancelled =
+      invoice.status == 'reversed' || invoice.saleType == 'reversal';
+  return Phase1InvoiceDocumentData(
       storeName: storeName,
       branchName: branchName,
       invoiceNumber: invoice.invoiceNumber,
@@ -49,8 +53,16 @@ Phase1InvoiceDocumentData invoiceDocument({
       warrantyMonths: 0,
       reprintCopy: reprintCopy,
       currentBalancePiasters: customerBalancePiasters,
-      documentTitle: documentTitle,
+      services: services,
+      documentTitle: cancelled
+          ? (invoice.saleType == 'reversal'
+              ? 'مستند إلغاء فاتورة'
+              : 'فاتورة ملغاة')
+          : documentTitle,
+      isCancelled: cancelled,
+      referenceNote: referenceNote,
     );
+}
 
 /// Builds the complete printable return document: title, original invoice
 /// reference, items and the refund/debt totals.
@@ -147,6 +159,42 @@ Future<void> printInvoiceDocument(
         ..orderBy([(t) => OrderingTerm.asc(t.clientCreatedAt)]))
       .get();
   final linkedCount = payments.length + returns.length;
+
+  // Services charged on the invoice, with the party names.
+  final serviceRows = await (db.select(db.localSalesInvoiceServices)
+        ..where((t) => t.invoiceId.equals(invoice.id)))
+      .get();
+  final plumbers = {
+    for (final row in await db.select(db.localPlumbers).get()) row.id: row.name,
+  };
+  final drivers = {
+    for (final row in await db.select(db.localDrivers).get()) row.id: row.name,
+  };
+  final serviceLines = <Phase1ServiceLine>[
+    for (final row in serviceRows)
+      Phase1ServiceLine(
+        label: row.serviceType == 'plumber' ? 'تركيب سباك' : 'توصيل',
+        partyName: row.serviceType == 'plumber'
+            ? (plumbers[row.plumberId] ?? '')
+            : (drivers[row.driverId] ?? ''),
+        statusLabel: row.serviceType != 'delivery'
+            ? ''
+            : switch (row.transportStatus) {
+                'pending' => 'قيد التوصيل',
+                'done' => 'تم التوصيل',
+                _ => '',
+              },
+        amountPiasters: row.amountPiasters,
+      ),
+  ];
+  final reversal = await (db.select(db.localSalesInvoices)
+        ..where((t) => t.reversalOf.equals(invoice.id)))
+      .getSingleOrNull();
+  final cancellationNote = invoice.status == 'reversed'
+      ? 'أُلغيت هذه الفاتورة'
+          '${reversal == null ? '' : ' بالمستند ${reversal.invoiceNumber}'}'
+          ' - الأصناف المعروضة للسجل فقط.'
+      : null;
 
   var includeLinked = true;
   if (linkedCount > 0 && context.mounted) {
@@ -269,7 +317,7 @@ Future<void> printInvoiceDocument(
     preferencesStore: preferencesStore,
     linkedInvoices: linkedInvoices,
     linkedReceipts: linkedReceipts,
-    buildDocument: (reprintCopy) => invoiceDocument(
+    buildDocument: (reprintCopy, {bool includeServicesInInvoice = true}) => invoiceDocument(
       invoice: invoice,
       items: items,
       products: products,
@@ -278,8 +326,10 @@ Future<void> printInvoiceDocument(
       employeeName: employeeName,
       customerName: customerName,
       customerBalancePiasters: customerBalancePiasters,
+      services: includeServicesInInvoice ? serviceLines : const [],
       reprintCopy: reprintCopy,
       documentTitle: documentTitle,
+      referenceNote: cancellationNote,
     ),
   );
 }

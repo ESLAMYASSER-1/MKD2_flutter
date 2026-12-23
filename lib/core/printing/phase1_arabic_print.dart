@@ -66,6 +66,28 @@ class Phase1InvoiceLine {
   });
 }
 
+/// One service charged on an invoice (plumber installation, delivery).
+class Phase1ServiceLine {
+  final String label;
+  final String partyName;
+  final int amountPiasters;
+  final String statusLabel;
+
+  const Phase1ServiceLine({
+    required this.label,
+    required this.amountPiasters,
+    this.partyName = '',
+    this.statusLabel = '',
+  });
+
+  /// e.g. 'تركيب سباك - خالد - قيد التوصيل'.
+  String get description => [
+        label,
+        if (partyName.isNotEmpty) partyName,
+        if (statusLabel.isNotEmpty) statusLabel,
+      ].join(' - ');
+}
+
 /// Quantity without a trailing `.0` when it has no decimals (2.0 -> "2").
 String formatQuantity(double quantity) {
   if (quantity == quantity.roundToDouble()) {
@@ -108,8 +130,19 @@ class Phase1InvoiceDocumentData {
   /// Amount of this invoice settled from an existing customer credit.
   final int customerCreditPiasters;
 
+  /// Services charged on the invoice (plumber commission, delivery), printed
+  /// in detail and summed inside the total.
+  final List<Phase1ServiceLine> services;
+
+  int get servicesTotalPiasters =>
+      services.fold(0, (sum, line) => sum + line.amountPiasters);
+
   /// Printed heading, e.g. 'فاتورة مبيعات' or 'مرتجع مبيعات'.
   final String documentTitle;
+
+  /// Prints a red "cancelled" banner: the document is a record only and must
+  /// not be used to claim money.
+  final bool isCancelled;
 
   /// Extra line under the header, e.g. the original invoice of a return.
   final String? referenceNote;
@@ -139,7 +172,9 @@ class Phase1InvoiceDocumentData {
     this.previousBalancePiasters,
     this.currentBalancePiasters,
     this.customerCreditPiasters = 0,
+    this.services = const [],
     this.documentTitle = 'فاتورة مبيعات',
+    this.isCancelled = false,
     this.referenceNote,
     this.subtotalLabel = 'المجموع الفرعي',
     this.discountLabel = 'الخصم',
@@ -356,6 +391,10 @@ class Phase1ArabicPdfGenerator {
                   _reprintBanner(data, fontSize: compact ? 10 : 12),
                   pw.SizedBox(height: 6),
                 ],
+                if (data.isCancelled) ...[
+                  _cancelledBanner(fontSize: compact ? 10 : 12),
+                  pw.SizedBox(height: 6),
+                ],
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -482,6 +521,32 @@ class Phase1ArabicPdfGenerator {
             bodyFont: bodyFont,
             cellPadding: cellPadding,
           ),
+          if (data.services.isNotEmpty) ...[
+            pw.SizedBox(height: compact ? 6 : 10),
+            pw.Text(
+              'الخدمات',
+              style: pw.TextStyle(font: boldFont, fontSize: bodyFont + 0.5),
+            ),
+            for (final service in data.services)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 2),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Text(
+                        service.description,
+                        style: pw.TextStyle(fontSize: bodyFont),
+                      ),
+                    ),
+                    pw.Text(
+                      formatAmount(service.amountPiasters),
+                      style: pw.TextStyle(fontSize: bodyFont),
+                    ),
+                  ],
+                ),
+              ),
+          ],
           pw.SizedBox(height: compact ? 10 : 16),
           pw.Align(
             alignment: pw.Alignment.centerLeft,
@@ -504,6 +569,12 @@ class Phase1ArabicPdfGenerator {
                     formatAmount(data.discountPiasters),
                     fontSize: summaryFont,
                   ),
+                  if (data.servicesTotalPiasters > 0)
+                    _summaryRow(
+                      'الخدمات',
+                      formatAmount(data.servicesTotalPiasters),
+                      fontSize: summaryFont,
+                    ),
                   pw.Divider(),
                   _summaryRow(
                     data.totalLabel,
@@ -695,6 +766,10 @@ class Phase1ArabicPdfGenerator {
                   _reprintBanner(data, fontSize: baseSize),
                   pw.SizedBox(height: 4),
                 ],
+                if (data.isCancelled) ...[
+                  _cancelledBanner(fontSize: baseSize),
+                  pw.SizedBox(height: 4),
+                ],
                 pw.Center(
                   child: pw.Text(
                     data.storeName,
@@ -790,7 +865,28 @@ class Phase1ArabicPdfGenerator {
                     ),
                   pw.SizedBox(height: 3),
                 ],
+                if (data.services.isNotEmpty) ...[
+                  for (final service in data.services)
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Expanded(
+                          child: pw.Text(
+                            service.description,
+                            style: pw.TextStyle(fontSize: baseSize - 0.5),
+                          ),
+                        ),
+                        pw.Text(
+                          formatAmount(service.amountPiasters),
+                          style: pw.TextStyle(fontSize: baseSize - 0.5),
+                        ),
+                      ],
+                    ),
+                ],
                 pw.Divider(thickness: 0.5),
+                if (data.servicesTotalPiasters > 0)
+                  _summaryRow('الخدمات', formatAmount(data.servicesTotalPiasters),
+                      fontSize: baseSize),
                 _summaryRow(data.totalLabel, formatAmount(data.totalPiasters), bold: true, fontSize: baseSize + 1),
                 _summaryRow(data.paidLabel, formatAmount(data.paidPiasters), fontSize: baseSize),
                 _summaryRow(data.remainingLabel, formatAmount(data.remainingPiasters), fontSize: baseSize),
@@ -1281,6 +1377,28 @@ class Phase1ArabicPdfGenerator {
       ),
       child: pw.Text(
         'إعادة طباعة - نسخة ${data.copyNumber}',
+        style: pw.TextStyle(
+          font: boldFont,
+          fontSize: fontSize,
+          color: PdfColors.red,
+        ),
+        textAlign: pw.TextAlign.center,
+        textDirection: pw.TextDirection.rtl,
+      ),
+    );
+  }
+
+  /// A cancelled invoice is a record only: never a claim for money.
+  pw.Widget _cancelledBanner({required double fontSize}) {
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.red100,
+        border: pw.Border.all(color: PdfColors.red, width: 1.5),
+      ),
+      child: pw.Text(
+        'فاتورة ملغاة - غير صالحة للمطالبة',
         style: pw.TextStyle(
           font: boldFont,
           fontSize: fontSize,

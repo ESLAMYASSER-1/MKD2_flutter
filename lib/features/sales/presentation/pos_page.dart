@@ -648,7 +648,11 @@ class _PosPageState extends State<PosPage> {
               context,
               invoiceNumber: result.invoiceNumber,
               preferencesStore: widget.printPreferences,
-              buildDocument: (reprintCopy) => result.toPrintData(
+              buildDocument: (
+                reprintCopy, {
+                bool includeServicesInInvoice = true,
+              }) =>
+                  result.toPrintData(
                 storeName: _storeNameOrFallback,
                 branchName: _branchName,
                 employeeName: _employeeName,
@@ -657,7 +661,19 @@ class _PosPageState extends State<PosPage> {
                 reprintCopy: reprintCopy,
                 previousBalancePiasters: previousBalancePiasters,
                 currentBalancePiasters: currentBalancePiasters,
+                includeServices: includeServicesInInvoice,
               ),
+              buildServicesReceipt: result.services.isEmpty
+                  ? null
+                  : (reprintCopy) => result.toServicesReceiptData(
+                        storeName: _storeNameOrFallback,
+                        branchName: _branchName,
+                        employeeName: _employeeName,
+                        customerName: _customerLabel,
+                        formattedDate:
+                            DateTime.now().toString().split('.').first,
+                        reprintCopy: reprintCopy,
+                      ),
             ),
             icon: const Icon(Icons.print),
             label: const Text('طباعة'),

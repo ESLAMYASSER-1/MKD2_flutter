@@ -225,7 +225,10 @@ void main() {
     });
 
     test('configured: initialize restores session and computes offline decision', () async {
-      final verifiedAt = DateTime.utc(2026, 12, 20, 9);
+      // Relative to now: a fixed date would expire 72 hours later and break
+      // the test (the offline window is wall-clock based).
+      final verifiedAt =
+          DateTime.now().toUtc().subtract(const Duration(hours: 1));
       final gateway = FakeAuthGateway()
         ..user = const AuthUserSnapshot(
           id: 'u1',

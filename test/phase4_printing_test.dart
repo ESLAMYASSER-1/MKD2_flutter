@@ -198,6 +198,64 @@ void main() {
       expect(formatEgp(12345), contains('ج.م'));
     });
 
+    test('services print in the invoice body and summary', () async {
+      Phase1InvoiceDocumentData build(List<Phase1ServiceLine> services) =>
+          Phase1InvoiceDocumentData(
+            storeName: 'مدير المتجر',
+            branchName: 'B1',
+            invoiceNumber: 'B1-W1-000002',
+            formattedDate: '2026-12-24 10:00',
+            customerName: 'عميل',
+            employeeName: 'موظف',
+            lines: const [
+              Phase1InvoiceLine(
+                code: 'P-1',
+                name: 'صنف',
+                quantity: 1,
+                unitPricePiasters: 10000,
+                lineTotalPiasters: 10000,
+              ),
+            ],
+            subtotalPiasters: 10000,
+            discountPiasters: 0,
+            totalPiasters: 18000,
+            paidPiasters: 18000,
+            remainingPiasters: 0,
+            warrantyMonths: 0,
+            services: services,
+          );
+
+      const services = [
+        Phase1ServiceLine(
+          label: 'تركيب سباك',
+          partyName: 'خالد',
+          amountPiasters: 3000,
+        ),
+        Phase1ServiceLine(
+          label: 'توصيل',
+          partyName: 'أحمد',
+          statusLabel: 'قيد التوصيل',
+          amountPiasters: 5000,
+        ),
+      ];
+      final withServices = build(services);
+      expect(withServices.servicesTotalPiasters, 8000);
+      expect(withServices.services.first.description, 'تركيب سباك - خالد');
+      expect(
+        withServices.services.last.description,
+        'توصيل - أحمد - قيد التوصيل',
+      );
+
+      final a4 = await generator.buildA4InvoicePdf(withServices);
+      final without = await generator.buildA4InvoicePdf(build(const []));
+      expect(a4, isNot(equals(without)));
+      final thermal = await generator.buildThermalReceiptPdf(
+        withServices,
+        paperWidthMm: 80,
+      );
+      expect(thermal, isNotEmpty);
+    });
+
     test('A5 invoice uses the A5 page size and a compact layout', () async {
       final a5 = await generator.buildA5InvoicePdf(invoice);
       final a4 = await generator.buildA4InvoicePdf(invoice);

@@ -80,15 +80,19 @@ class PosSaleLineResult {
 
 class PosSaleServices {
   final String? plumberId;
+  final String plumberName;
   final int plumberCommissionPiasters;
   final String? driverId;
+  final String driverName;
   final int deliveryFeePiasters;
   final String transportStatus; // none | pending | done
 
   const PosSaleServices({
     this.plumberId,
+    this.plumberName = '',
     this.plumberCommissionPiasters = 0,
     this.driverId,
+    this.driverName = '',
     this.deliveryFeePiasters = 0,
     this.transportStatus = 'none',
   });
@@ -147,6 +151,7 @@ class PosCheckoutResult {
   /// Part of the unpaid total covered by an existing customer credit.
   final int customerCreditAppliedPiasters;
   final JournalEntrySpec journal;
+  final List<Phase1ServiceLine> services;
 
   const PosCheckoutResult({
     required this.invoiceId,
@@ -162,6 +167,7 @@ class PosCheckoutResult {
     required this.remainingPiasters,
     required this.changePiasters,
     this.customerCreditAppliedPiasters = 0,
+    this.services = const [],
     required this.journal,
   });
 
@@ -174,6 +180,7 @@ class PosCheckoutResult {
     int reprintCopy = 0,
     int? previousBalancePiasters,
     int? currentBalancePiasters,
+    bool includeServices = true,
   }) =>
       Phase1InvoiceDocumentData(
         storeName: storeName,
@@ -203,6 +210,47 @@ class PosCheckoutResult {
         previousBalancePiasters: previousBalancePiasters,
         currentBalancePiasters: currentBalancePiasters,
         customerCreditPiasters: customerCreditAppliedPiasters,
+        services: includeServices ? services : const [],
+      );
+
+  /// The separate services receipt: the same services, fully detailed, linked
+  /// to the invoice by its number.
+  Phase1InvoiceDocumentData toServicesReceiptData({
+    required String storeName,
+    required String branchName,
+    required String employeeName,
+    required String customerName,
+    required String formattedDate,
+    int reprintCopy = 0,
+  }) =>
+      Phase1InvoiceDocumentData(
+        storeName: storeName,
+        branchName: branchName,
+        invoiceNumber: 'خدمات-$invoiceNumber',
+        formattedDate: formattedDate,
+        customerName: customerName,
+        employeeName: employeeName,
+        lines: [
+          for (final service in services)
+            Phase1InvoiceLine(
+              code: '',
+              name: service.description,
+              quantity: 1,
+              unitPricePiasters: service.amountPiasters,
+              lineTotalPiasters: service.amountPiasters,
+            ),
+        ],
+        subtotalPiasters: servicesTotalPiasters,
+        discountPiasters: 0,
+        totalPiasters: servicesTotalPiasters,
+        paidPiasters: servicesTotalPiasters,
+        remainingPiasters: 0,
+        warrantyMonths: 0,
+        reprintCopy: reprintCopy,
+        documentTitle: 'وصل خدمات',
+        referenceNote: 'الفاتورة: $invoiceNumber',
+        subtotalLabel: 'إجمالي الخدمات',
+        totalLabel: 'إجمالي الخدمات',
       );
 }
 
@@ -307,6 +355,26 @@ class PosCheckoutService {
       plumberCommissionPiasters: request.services.plumberCommissionPiasters,
       plumberId: request.services.plumberId,
     );
+
+    final serviceLines = <Phase1ServiceLine>[
+      if (request.services.plumberCommissionPiasters > 0)
+        Phase1ServiceLine(
+          label: 'تركيب سباك',
+          partyName: request.services.plumberName,
+          amountPiasters: request.services.plumberCommissionPiasters,
+        ),
+      if (request.services.deliveryFeePiasters > 0)
+        Phase1ServiceLine(
+          label: 'توصيل',
+          partyName: request.services.driverName,
+          statusLabel: switch (request.services.transportStatus) {
+            'pending' => 'قيد التوصيل',
+            'done' => 'تم التوصيل',
+            _ => '',
+          },
+          amountPiasters: request.services.deliveryFeePiasters,
+        ),
+    ];
 
     final ledger = LocalStockDeltaLedger(db);
     late String shiftId;
@@ -457,6 +525,60 @@ class PosCheckoutService {
         );
       }
 
+      // Store the services as their own linked rows: the printed invoice and
+      // the services receipt both read them back later.
+      if (request.services.plumberCommissionPiasters > 0) {
+        await db.into(db.localSalesInvoiceServices).insert(
+              LocalSalesInvoiceServicesCompanion.insert(
+                id: newId(),
+                invoiceId: request.invoiceId,
+                serviceType: 'plumber',
+                plumberId: Value(request.services.plumberId),
+                amountPiasters:
+                    Value(request.services.plumberCommissionPiasters),
+                commissionType: const Value('fixed'),
+                commissionFixedPiasters:
+                    Value(request.services.plumberCommissionPiasters),
+              ),
+            );
+        // The commission is a debt of the store to the plumber (2202): it must
+        // land in his account, not only in the journal.
+        if (request.services.plumberId != null) {
+          await db.customUpdate(
+            'update local_plumbers '
+            'set balance_piasters = balance_piasters + ? where id = ?',
+            variables: [
+              Variable.withInt(request.services.plumberCommissionPiasters),
+              Variable.withString(request.services.plumberId!),
+            ],
+            updates: {db.localPlumbers},
+          );
+        }
+      }
+      if (request.services.deliveryFeePiasters > 0) {
+        await db.into(db.localSalesInvoiceServices).insert(
+              LocalSalesInvoiceServicesCompanion.insert(
+                id: newId(),
+                invoiceId: request.invoiceId,
+                serviceType: 'delivery',
+                driverId: Value(request.services.driverId),
+                transportStatus: Value(request.services.transportStatus),
+                amountPiasters: Value(request.services.deliveryFeePiasters),
+              ),
+            );
+        if (request.services.driverId != null) {
+          await db.customUpdate(
+            'update local_drivers '
+            'set balance_piasters = balance_piasters + ? where id = ?',
+            variables: [
+              Variable.withInt(request.services.deliveryFeePiasters),
+              Variable.withString(request.services.driverId!),
+            ],
+            updates: {db.localDrivers},
+          );
+        }
+      }
+
       // 5) Cashbox movement (net cash retained; change is handed back).
       if (cashRetained > 0) {
         await db.into(db.localCashboxMovements).insert(
@@ -564,6 +686,7 @@ class PosCheckoutService {
       remainingPiasters: remaining,
       changePiasters: change,
       customerCreditAppliedPiasters: creditApplied,
+      services: serviceLines,
       journal: journal,
     );
   }

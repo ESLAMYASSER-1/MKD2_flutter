@@ -265,6 +265,47 @@ select public.test_assert(
    where invoice_number = 'INV-SYNC-3'),
   'the shortage sale must be stored for Owner review');
 
+-- ===========================================================================
+-- 5) A service sale credits the plumber and its reversal takes it back
+-- ===========================================================================
+insert into public.plumbers (id, name, balance_piasters)
+values ('a1a1a1a1-0000-0000-0000-000000000001', 'سباك الخدمة', 0);
+
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+select public.rpc_sync_sale(
+  p_client_tx_uuid => 'e1e1e1e1-0000-0000-0000-000000000014',
+  p_invoice_id => 'e1e1e1e1-0000-0000-0000-000000000104',
+  p_invoice_number => 'INV-SYNC-SVC',
+  p_branch_id => '11111111-1111-1111-1111-111111111111',
+  p_sync_protocol_version => 1,
+  p_customer_id => 'cccccccc-0000-0000-0000-000000000001',
+  p_paid_piasters => 12000,
+  p_payment_method => 'cash',
+  p_client_created_at => now(),
+  p_services => '{"plumber_id":"a1a1a1a1-0000-0000-0000-000000000001","plumber_commission_piasters":2000,"delivery_fee_piasters":0,"transport_status":"none"}'::jsonb,
+  p_items => '[{"product_id":"bbbbbbbb-0000-0000-0000-000000000001","quantity":1,"unit_price_piasters":10000}]'::jsonb
+);
+select public.rpc_sync_document_reversal(
+  p_client_tx_uuid => 'e1e1e1e1-0000-0000-0000-000000000015',
+  p_branch_id => '11111111-1111-1111-1111-111111111111',
+  p_sync_protocol_version => 1,
+  p_original_invoice_id => 'e1e1e1e1-0000-0000-0000-000000000104',
+  p_reversal_invoice_id => 'e1e1e1e1-0000-0000-0000-000000000105',
+  p_reason => 'اختبار',
+  p_client_created_at => now()
+);
+reset role;
+
+select public.test_assert(
+  (select balance_piasters = 0 from public.plumbers
+   where id = 'a1a1a1a1-0000-0000-0000-000000000001'),
+  'a service sale credits the plumber and its reversal takes it back');
+
 rollback;
 
 do $$ begin raise notice 'Phase 5 sales sync tests passed.'; end $$;

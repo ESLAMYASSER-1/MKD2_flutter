@@ -31,6 +31,20 @@ typedef PdfBuilder = Future<Uint8List> Function(
   Set<String> hiddenColumns,
 );
 
+/// Builds the invoice document for a print run.
+///
+/// [includeServicesInInvoice] is false when the user chose a separate
+/// services receipt, so the invoice does not repeat the services detail.
+typedef InvoiceDocumentBuilder = Phase1InvoiceDocumentData Function(
+  int reprintCopy, {
+  bool includeServicesInInvoice,
+});
+
+/// Mutable choice shared between the print dialog and the PDF builder.
+class _ServicesPlacement {
+  bool separate = false;
+}
+
 PdfPageFormat _pageFormat(ReceiptLayout layout) => switch (layout) {
       ReceiptLayout.a3 => PdfPageFormat.a3,
       ReceiptLayout.a4 => PdfPageFormat.a4,
@@ -53,6 +67,7 @@ Future<void> _showPrintOptions(
   required String documentNumber,
   required PrintPreferences preferences,
   required PrintPreferencesStore? preferencesStore,
+  _ServicesPlacement? servicesPlacement,
   required PdfBuilder buildPdf,
 }) async {
   List<Printer> printers;
@@ -121,6 +136,20 @@ Future<void> _showPrintOptions(
                     ],
                     onChanged: (value) =>
                         setDialogState(() => printerUrl = value),
+                  ),
+                ],
+                if (servicesPlacement != null) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('طباعة الخدمات في نفس الفاتورة'),
+                    subtitle: const Text(
+                      'عند الإيقاف تُطبع الخدمات في وصل منفصل مفصل مرتبط بالفاتورة.',
+                    ),
+                    value: !servicesPlacement.separate,
+                    onChanged: (value) => setDialogState(
+                      () => servicesPlacement.separate = !value,
+                    ),
                   ),
                 ],
                 if (layout == ReceiptLayout.thermal80 ||
@@ -269,29 +298,45 @@ Future<PrintPreferences> _loadPreferences(
         : await preferencesStore.load();
 
 /// Print options for a sales invoice (or any invoice-shaped document).
+///
+/// When [buildServicesReceipt] is given, the dialog lets the user print the
+/// services inside the invoice or as a separate detailed receipt.
 Future<void> showInvoicePrintOptions(
   BuildContext context, {
   required String invoiceNumber,
-  required Phase1InvoiceDocumentData Function(int reprintCopy) buildDocument,
+  required InvoiceDocumentBuilder buildDocument,
+  Phase1InvoiceDocumentData Function(int reprintCopy)? buildServicesReceipt,
   PrintPreferencesStore? preferencesStore,
   List<Phase1InvoiceDocumentData> linkedInvoices = const [],
   List<Phase1PaymentReceiptData> linkedReceipts = const [],
 }) async {
   final preferences = await _loadPreferences(preferencesStore);
   if (!context.mounted) return;
+  final placement =
+      buildServicesReceipt == null ? null : _ServicesPlacement();
   await _showPrintOptions(
     context,
     documentNumber: invoiceNumber,
     preferences: preferences,
     preferencesStore: preferencesStore,
+    servicesPlacement: placement,
     buildPdf: (layout, marginMm, reprintCopy, hiddenColumns) async {
       final generator = await _loadGenerator();
-      final data = buildDocument(reprintCopy);
-      if (linkedInvoices.isNotEmpty || linkedReceipts.isNotEmpty) {
+      final separate = placement?.separate ?? false;
+      final data = buildDocument(
+        reprintCopy,
+        includeServicesInInvoice: !separate,
+      );
+      final invoices = [
+        data,
+        ...linkedInvoices,
+        if (separate) buildServicesReceipt!(reprintCopy),
+      ];
+      if (invoices.length > 1 || linkedReceipts.isNotEmpty) {
         final thermal = layout == ReceiptLayout.thermal80 ||
             layout == ReceiptLayout.thermal58;
         return generator.buildCombinedInvoicePacket(
-          invoices: [data, ...linkedInvoices],
+          invoices: invoices,
           receipts: linkedReceipts,
           pageFormat: _pageFormat(layout),
           thermal: thermal,

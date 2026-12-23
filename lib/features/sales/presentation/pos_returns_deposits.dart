@@ -789,7 +789,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       context,
       invoiceNumber: result.returnNumber,
       preferencesStore: widget.printPreferences,
-      buildDocument: (reprintCopy) => returnDocument(
+      buildDocument: (reprintCopy, {bool includeServicesInInvoice = true}) => returnDocument(
         returnRow: returnRow,
         items: items,
         products: {for (final product in products) product.id: product},

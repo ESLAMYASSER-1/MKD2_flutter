@@ -165,6 +165,25 @@ Future<void> main() async {
       "order by created_at desc limit 20",
     );
 
+    dump(
+      'invoices with services vs cashbox',
+      "select i.invoice_number, i.total_piasters, i.paid_piasters, "
+      "i.remaining_piasters, "
+      "(select coalesce(sum(m.amount_piasters), 0) from local_cashbox_movements m "
+      " where m.source_id = i.id and m.source_type = 'sale') as cash_in, "
+      "(select coalesce(sum(s.amount_piasters), 0) from local_sales_invoice_services s "
+      " where s.invoice_id = i.id) as services, "
+      "i.customer_id "
+      "from local_sales_invoices i "
+      "where exists (select 1 from local_sales_invoice_services s where s.invoice_id = i.id) "
+      "order by i.client_created_at desc limit 8",
+    );
+    dump(
+      'party balances vs payouts',
+      "select 'plumber' as kind, id, name, balance_piasters from local_plumbers "
+      "union all select 'driver', id, name, balance_piasters from local_drivers",
+    );
+
     stdout.writeln('\n== rejected document payloads ==');
     final rejected = db.select(
       'select event_type, payload_json, last_error from sync_outbox '

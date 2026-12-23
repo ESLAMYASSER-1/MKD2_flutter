@@ -84,6 +84,20 @@ class _ServicesDialogState extends State<_ServicesDialog> {
     });
   }
 
+  String _plumberName() {
+    for (final plumber in _plumbers) {
+      if (plumber.id == _plumberId) return plumber.name ?? '';
+    }
+    return '';
+  }
+
+  String _driverName() {
+    for (final driver in _drivers) {
+      if (driver.id == _driverId) return driver.name ?? '';
+    }
+    return '';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -188,8 +202,10 @@ class _ServicesDialogState extends State<_ServicesDialog> {
           onPressed: () => Navigator.of(context).pop(
             PosSaleServices(
               plumberId: _plumberId,
+              plumberName: _plumberName(),
               plumberCommissionPiasters: _egpToPiasters(_commission.text),
               driverId: _driverId,
+              driverName: _driverName(),
               deliveryFeePiasters: _egpToPiasters(_deliveryFee.text),
               transportStatus:
                   _driverId == null ? 'none' : _transportStatus,

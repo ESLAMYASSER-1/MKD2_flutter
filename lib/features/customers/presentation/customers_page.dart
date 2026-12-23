@@ -356,7 +356,7 @@ class _CustomersPageState extends State<CustomersPage> {
       context,
       invoiceNumber: returnRow.returnNumber ?? returnRow.id,
       preferencesStore: widget.printPreferences,
-      buildDocument: (reprintCopy) => returnDocument(
+      buildDocument: (reprintCopy, {bool includeServicesInInvoice = true}) => returnDocument(
         returnRow: returnRow,
         items: items,
         products: productById,

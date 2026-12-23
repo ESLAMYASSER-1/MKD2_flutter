@@ -143,7 +143,7 @@ class _PurchasesPageState extends State<PurchasesPage> {
       context,
       invoiceNumber: purchase.purchaseNumber ?? purchase.id,
       preferencesStore: widget.printPreferences,
-      buildDocument: (reprintCopy) => Phase1InvoiceDocumentData(
+      buildDocument: (reprintCopy, {bool includeServicesInInvoice = true}) => Phase1InvoiceDocumentData(
         storeName: 'مدير المتجر',
         branchName: _branchLabel ?? widget.branchId,
         invoiceNumber: purchase.purchaseNumber ?? purchase.id,
