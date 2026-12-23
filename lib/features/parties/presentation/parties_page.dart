@@ -4,8 +4,10 @@ import '../../../core/printing/print_preferences.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../customers/presentation/customers_page.dart';
 import '../../suppliers/presentation/suppliers_page.dart';
+import 'party_ledger_page.dart';
 
-/// The «العملاء والموردون» section: customers and suppliers side by side.
+/// The «العملاء والموردون» section: customers, suppliers, plumbers and
+/// drivers side by side.
 class PartiesPage extends StatelessWidget {
   const PartiesPage({
     super.key,
@@ -29,13 +31,15 @@ class PartiesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 4,
       child: Column(
         children: [
           const TabBar(
             tabs: [
               Tab(text: 'العملاء'),
               Tab(text: 'الموردون'),
+              Tab(text: 'السباكون'),
+              Tab(text: 'السائقون'),
             ],
           ),
           Expanded(
@@ -57,6 +61,8 @@ class PartiesPage extends StatelessWidget {
                   canPurchase: canPurchase,
                   printPreferences: printPreferences,
                 ),
+                PartyLedgerPage(db: db, kind: PartyLedgerKind.plumber),
+                PartyLedgerPage(db: db, kind: PartyLedgerKind.driver),
               ],
             ),
           ),

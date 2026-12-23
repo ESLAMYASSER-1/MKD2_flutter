@@ -462,6 +462,35 @@ class _CustomersPageState extends State<CustomersPage> {
     );
   }
 
+  Future<void> _printPayment(LocalSalesPayment payment) async {
+    final customer = _selected;
+    if (customer == null) return;
+    final allocations = await (widget.db
+            .select(widget.db.localPaymentAllocations)
+          ..where((t) => t.paymentId.equals(payment.id)))
+        .get();
+    final allocated =
+        allocations.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+    if (!mounted) return;
+    await printPaymentReceipt(
+      context,
+      data: Phase1PaymentReceiptData(
+        storeName: 'مدير المتجر',
+        branchName: _branchLabel ?? widget.branchId,
+        receiptNumber: payment.receiptNumber ?? payment.id,
+        formattedDate:
+            payment.clientCreatedAt?.toString().split('.').first ?? '',
+        customerName: customer.name ?? customer.id,
+        employeeName: _employeeLabel ?? widget.employeeId,
+        amountPiasters: payment.amountPiasters,
+        allocatedPiasters: allocated,
+        balanceAfterPiasters: customer.balancePiasters,
+        paymentMethod: payment.paymentMethod ?? 'cash',
+      ),
+      preferencesStore: widget.printPreferences,
+    );
+  }
+
   Widget _buildDetail(BuildContext context) {
     final customer = _selected;
     if (customer == null) {
@@ -589,7 +618,17 @@ class _CustomersPageState extends State<CustomersPage> {
                 '${payment.clientCreatedAt?.toString().split('.').first ?? ''} • '
                 '${payment.paymentMethod ?? ''}',
               ),
-              trailing: Text(formatEgp(payment.amountPiasters)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(formatEgp(payment.amountPiasters)),
+                  IconButton(
+                    tooltip: 'طباعة الإيصال',
+                    icon: const Icon(Icons.print_outlined),
+                    onPressed: () => _printPayment(payment),
+                  ),
+                ],
+              ),
             ),
       ],
     );

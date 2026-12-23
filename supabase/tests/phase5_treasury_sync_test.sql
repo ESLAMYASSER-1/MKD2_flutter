@@ -816,6 +816,45 @@ select public.test_assert(
    where invoice_id = '33333333-3333-3333-3333-333333333331') = 2,
   'installment plan must insert once and be idempotent');
 
+-- ===========================================================================
+-- Plumbers and drivers are created/edited through rpc_sync_party
+-- ===========================================================================
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+select public.rpc_sync_party(
+  party_type => 'plumber',
+  id => 'f1f1f1f1-0000-0000-0000-000000000001',
+  name => 'سباك من التطبيق',
+  phone => '01000000001',
+  notes => 'ملاحظة'
+);
+select public.rpc_sync_party(
+  party_type => 'driver',
+  id => 'f1f1f1f1-0000-0000-0000-000000000002',
+  name => 'سائق من التطبيق',
+  phone => '01000000002'
+);
+select public.rpc_sync_party(
+  party_type => 'plumber',
+  id => 'f1f1f1f1-0000-0000-0000-000000000001',
+  name => 'سباك معدل',
+  phone => '01000000001'
+);
+reset role;
+
+select public.test_assert(
+  (select name = 'سباك معدل' and phone = '01000000001'
+   from public.plumbers where id = 'f1f1f1f1-0000-0000-0000-000000000001'),
+  'plumber must be created then edited');
+select public.test_assert(
+  (select name = 'سائق من التطبيق'
+   from public.drivers where id = 'f1f1f1f1-0000-0000-0000-000000000002'),
+  'driver must be created');
+
 rollback;
 
 do $$ begin raise notice 'Phase 5 treasury sync tests passed.'; end $$;
