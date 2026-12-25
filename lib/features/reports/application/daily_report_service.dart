@@ -82,12 +82,16 @@ class DailyReportService {
     final dayInvoices = invoices
         .where((invoice) =>
             inDay(invoice.clientCreatedAt) &&
+            invoice.status != 'reversed' &&
+            invoice.status != 'voided' &&
             invoice.saleType != 'reversal' &&
             invoice.saleType != 'deposit_reservation')
         .toList();
     final deposits = invoices
         .where((invoice) =>
             inDay(invoice.clientCreatedAt) &&
+            invoice.status != 'reversed' &&
+            invoice.status != 'voided' &&
             invoice.saleType == 'deposit_reservation')
         .toList();
     final reversals = invoices

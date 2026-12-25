@@ -19,6 +19,7 @@ import '../../features/reports/presentation/reports_page.dart';
 import '../../features/sales/application/pos_cart_controller.dart';
 import '../../features/sales/presentation/pos_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
+import '../../features/settings/presentation/sync_diagnostics_page.dart';
 import '../../features/treasury/presentation/treasury_page.dart';
 import 'routing/app_routes.dart';
 
@@ -42,6 +43,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   // Kept by the shell so the POS cart survives section switches.
   final _posCart = PosCartController();
   Timer? _idleTimer;
+  Timer? _autoSyncTimer;
   AppSection _section = AppSection.dashboard;
 
   @override
@@ -55,12 +57,17 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
         const Duration(seconds: 30),
         (_) => _controller.refreshOfflineDecision(),
       );
+      _autoSyncTimer = Timer.periodic(
+        const Duration(minutes: 3),
+        (_) => unawaited(_controller.triggerBackgroundSyncIfNeeded()),
+      );
     }
   }
 
   @override
   void dispose() {
     _idleTimer?.cancel();
+    _autoSyncTimer?.cancel();
     _email.dispose();
     _password.dispose();
     _backupPassphrase.dispose();
@@ -75,7 +82,12 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
       builder: (context, _) {
         final session = _controller.session;
         final lock = _controller.lockDecision;
-        if (session != null && _controller.locked && lock != null) {
+        if (session != null && _controller.locked) {
+          if (lock == null) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
           return LockScreen(
             decision: lock,
             hasPin: session.pinCredential != null,
@@ -522,7 +534,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
               onPressed: _controller.busy || !_controller.canSync
                   ? null
                   : () => _controller.runSync(
-                        tables: _controller.syncTables,
+                        tables: _controller.effectiveSyncTables,
                       ),
               icon: const Icon(Icons.sync),
               label: const Text('مزامنة الآن'),
@@ -539,6 +551,26 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
               icon: const Icon(Icons.replay),
               label: const Text('إعادة محاولة المرفوض'),
             ),
+            if (session?.isOwner == true &&
+                _controller.localDatabase != null)
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SyncDiagnosticsPage(
+                        db: _controller.localDatabase!,
+                        syncEngine: _controller.sync,
+                        remoteRpc: _controller.remoteRpc,
+                        onSyncNow: () => _controller.runSync(
+                          tables: _controller.effectiveSyncTables,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.troubleshoot),
+                label: const Text('تشخيص المزامنة'),
+              ),
             OutlinedButton(
               onPressed: _controller.busy ? null : _controller.signOut,
               child: const Text('تسجيل الخروج'),

@@ -73,7 +73,8 @@ class SupabaseAuthGateway implements AuthGateway {
         flags: {
           for (final column in flagColumns) column: row[column] == true,
         },
-        pinCredential: PinCredential.tryParse(row['pin_hash'] as String?),
+        // PIN is workstation-local; never trust/overwrite from server.
+        pinCredential: null,
       );
     } on PostgrestException catch (error) {
       if (error.code == 'PGRST116') {

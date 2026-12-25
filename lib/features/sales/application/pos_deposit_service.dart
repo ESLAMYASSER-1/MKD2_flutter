@@ -8,6 +8,7 @@ import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
+import '../../../domain/phase2_round4_rules.dart';
 import '../../../domain/phase2_rules.dart' show addCalendarMonths;
 
 class DepositValidationException implements Exception {
@@ -187,6 +188,21 @@ class PosDepositService {
   static int _proportional(int whole, int part, int total) =>
       total <= 0 ? 0 : ((whole * part) + (total ~/ 2)) ~/ total;
 
+  Future<int> _resolveUnitCost(String branchId, String productId) async {
+    final branchCost = await (db.select(db.localBranchStockCosts)
+          ..where(
+            (t) => t.branchId.equals(branchId) & t.productId.equals(productId),
+          ))
+        .getSingleOrNull();
+    if (branchCost != null && branchCost.wacPiasters > 0) {
+      return branchCost.wacPiasters;
+    }
+    final productCost = await (db.select(db.localProductCosts)
+          ..where((t) => t.productId.equals(productId)))
+        .getSingleOrNull();
+    return productCost?.defaultPurchasePricePiasters ?? 0;
+  }
+
   /// Creates a reservation invoice: stock is reserved (not removed), the paid
   /// deposit is booked to `2201` Customer Deposits.
   Future<PosDepositResult> createDeposit(PosDepositRequest request) async {
@@ -196,24 +212,44 @@ class PosDepositService {
     if (request.depositPaidPiasters < 0) {
       throw const DepositValidationException('قيمة العربون لا يمكن أن تكون سالبة.');
     }
-    final lineTotals = <int>[];
+    final grossLineTotals = <int>[];
     var subtotal = 0;
     for (final line in request.lines) {
       if (line.quantityThousandths <= 0 || line.unitPricePiasters < 0) {
-        throw const DepositValidationException('كمية أو سعر غير صحيح.');
+        throw const DepositValidationException('كمية أو سعر غير صالح.');
       }
-      final total = _lineTotal(line.quantityThousandths, line.unitPricePiasters);
-      lineTotals.add(total);
-      subtotal += total;
+      final gross = _lineTotal(line.quantityThousandths, line.unitPricePiasters);
+      grossLineTotals.add(gross);
+      subtotal += gross;
     }
     final discount = min(request.invoiceDiscountPiasters, subtotal);
-    final total = subtotal - discount;
+    final allocations = allocateInvoiceDiscountAcrossLines(
+      invoiceDiscountPiasters: discount,
+      lines: [
+        for (var i = 0; i < grossLineTotals.length; i++)
+          InvoiceDiscountLineNetInput(
+            lineId: '$i',
+            lineNetPiasters: grossLineTotals[i],
+          ),
+      ],
+    );
+    final lineTotals = <int>[
+      for (var i = 0; i < grossLineTotals.length; i++)
+        grossLineTotals[i] - allocations[i].allocatedInvoiceDiscountPiasters,
+    ];
+    final total = lineTotals.fold<int>(0, (sum, value) => sum + value);
     final paid = min(request.depositPaidPiasters, total);
     final remaining = max(0, total - paid);
     // A reservation always leaves a remainder, and the server requires a
     // customer for that debt.
     if (remaining > 0 && request.customerId == null) {
       throw const DepositValidationException('الحجز بعربون يتطلب اختيار عميل.');
+    }
+
+    final resolvedCosts = <String, int>{};
+    for (final line in request.lines) {
+      resolvedCosts[line.productId] =
+          await _resolveUnitCost(request.branchId, line.productId);
     }
 
     final ledger = LocalStockDeltaLedger(db);
@@ -272,15 +308,22 @@ class PosDepositService {
 
       for (var i = 0; i < request.lines.length; i++) {
         final line = request.lines[i];
+        final lineId = newId();
         await db.into(db.localSalesInvoiceItems).insert(
               LocalSalesInvoiceItemsCompanion.insert(
-                id: newId(),
+                id: lineId,
                 invoiceId: request.invoiceId,
                 productId: line.productId,
                 sourceBranchId: Value(request.branchId),
                 qtyThousandths: line.quantityThousandths,
                 unitPricePiasters: line.unitPricePiasters,
                 lineTotalPiasters: lineTotals[i],
+              ),
+            );
+        await db.into(db.localSalesInvoiceItemCosts).insert(
+              LocalSalesInvoiceItemCostsCompanion.insert(
+                invoiceItemId: lineId,
+                costPiastersAtSale: Value(resolvedCosts[line.productId] ?? 0),
               ),
             );
         await ledger.applyDelta(
@@ -360,6 +403,7 @@ class PosDepositService {
               eventType: 'sync_sale',
               payloadJson: jsonEncode({
                 'p_client_tx_uuid': request.clientTxUuid,
+                'p_invoice_id': request.invoiceId,
                 'p_invoice_number': request.invoiceNumber,
                 'p_branch_id': request.branchId,
                 'p_customer_id': request.customerId,
@@ -410,27 +454,28 @@ class PosDepositService {
       throw const DepositValidationException('فاتورة الحجز غير موجودة.');
     }
 
+    final allItems = await (db.select(db.localSalesInvoiceItems)
+          ..where((t) => t.invoiceId.equals(request.invoiceId)))
+        .get();
+    final allItemsById = {for (final item in allItems) item.id: item};
+
     final items = <(LocalSalesInvoiceItem, int)>[];
     var goodsNet = 0;
     var cost = 0;
     for (final line in request.lines) {
       if (line.quantityThousandths <= 0) {
-        throw const DepositValidationException('الكمية يجب أن تكون أكبر من صفر.');
+        throw const DepositValidationException('كمية التسليم يجب أن تكون أكبر من صفر.');
       }
-      final item = await (db.select(db.localSalesInvoiceItems)
-            ..where((t) =>
-                t.id.equals(line.invoiceItemId) &
-                t.invoiceId.equals(request.invoiceId)))
-          .getSingleOrNull();
+      final item = allItemsById[line.invoiceItemId];
       if (item == null) {
-        throw const DepositValidationException('بند الحجز غير موجود.');
+        throw const DepositValidationException('سطر الفاتورة غير موجود.');
       }
       final remaining = item.qtyThousandths -
           item.deliveredQtyThousandths -
           item.cancelledQtyThousandths;
       if (line.quantityThousandths > remaining) {
         throw DepositValidationException(
-          'الكمية المطلوبة تتجاوز المحجوز (المتبقي ${remaining / 1000}).',
+          'الكمية المطلوبة تتجاوز المتبقي (المتبقي ${remaining / 1000}).',
         );
       }
       goodsNet += _proportional(
@@ -451,12 +496,30 @@ class PosDepositService {
       items.add((item, line.quantityThousandths));
     }
 
+    var previouslyDeliveredGoodsNet = 0;
+    for (final item in allItems) {
+      previouslyDeliveredGoodsNet += _proportional(
+        item.lineTotalPiasters,
+        item.deliveredQtyThousandths,
+        item.qtyThousandths,
+      );
+    }
+    final depositAvailableBefore = max(
+      0,
+      invoice.paidPiasters - previouslyDeliveredGoodsNet,
+    );
+    final depositApplied = min(depositAvailableBefore, goodsNet);
+    final arAmount = max(0, goodsNet - depositApplied);
+
     final journal = journalEngine.buildDepositDeliveryRecognitionEntry(
       branchId: request.branchId,
       deliveredGoodsNetPiasters: goodsNet,
       deliveredCostPiasters: cost,
       commissionPiasters: 0,
       deliveryFeePiasters: 0,
+      depositAppliedPiasters: depositApplied,
+      accountsReceivablePiasters: arAmount,
+      customerId: invoice.customerId,
     );
     final ledger = LocalStockDeltaLedger(db);
     final entryId = newId();
@@ -567,10 +630,22 @@ class PosDepositService {
 
       await _closeIfFullyHandled(request.invoiceId, delivered: true);
 
+      if (arAmount > 0 && invoice.customerId != null) {
+        await db.customUpdate(
+          'update local_customers set balance_piasters = balance_piasters + ? where id = ?',
+          variables: [
+            Variable.withInt(arAmount),
+            Variable.withString(invoice.customerId!),
+          ],
+          updates: {db.localCustomers},
+        );
+      }
+
       await db.into(db.syncOutbox).insert(
             SyncOutboxCompanion.insert(
               id: newId(),
               clientTxUuid: request.clientTxUuid,
+              dependsOnTxUuid: Value(invoice.clientTxUuid),
               eventType: 'sync_delivery',
               payloadJson: jsonEncode({
                 'p_client_tx_uuid': request.clientTxUuid,
@@ -712,6 +787,21 @@ class PosDepositService {
         ),
       );
 
+      final existingArOnBooks =
+          max(0, deliveredGoodsNet - invoice.paidPiasters);
+      final balanceDelta =
+          cancellation.customerDebtPiasters - existingArOnBooks;
+      if (balanceDelta != 0 && invoice.customerId != null) {
+        await db.customUpdate(
+          'update local_customers set balance_piasters = balance_piasters + ? where id = ?',
+          variables: [
+            Variable.withInt(balanceDelta),
+            Variable.withString(invoice.customerId!),
+          ],
+          updates: {db.localCustomers},
+        );
+      }
+
       final entry = cancellation.cancellationEntry;
       if (request.isOwnerDevice && entry != null) {
         await db.into(db.localJournalEntries).insert(
@@ -738,18 +828,22 @@ class PosDepositService {
         }
       }
 
+      final cancelTxUuid = newId();
       await db.into(db.syncOutbox).insert(
             SyncOutboxCompanion.insert(
               id: newId(),
-              clientTxUuid: 'cancel-${request.invoiceId}',
+              clientTxUuid: cancelTxUuid,
+              dependsOnTxUuid: Value(invoice.clientTxUuid),
               eventType: 'sync_deposit_cancel',
               payloadJson: jsonEncode({
+                'p_client_tx_uuid': cancelTxUuid,
                 'p_invoice_id': request.invoiceId,
                 'p_branch_id': request.branchId,
                 'p_reason': request.reason,
                 'p_refund_payment_method': request.refundPaymentMethod,
                 'p_client_created_at':
                     request.clientCreatedAt.toUtc().toIso8601String(),
+                'p_sync_protocol_version': 1,
                 'p_items': [
                   for (final (item, quantity) in undelivered)
                     {'invoice_item_id': item.id, 'quantity': quantity / 1000},

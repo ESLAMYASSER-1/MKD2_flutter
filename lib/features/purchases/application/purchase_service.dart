@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/failures.dart';
 import '../../../data/local/local_cashbox_shift_resolver.dart';
+import '../../../data/local/local_stock_cost_ledger.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
@@ -257,6 +258,12 @@ class PurchaseService {
                 createdAt: request.clientCreatedAt.toUtc(),
               ),
             );
+        await LocalStockCostLedger(db).receive(
+          branchId: request.branchId,
+          productId: line.productId,
+          qtyInThousandths: line.quantityThousandths,
+          unitCostPiasters: allocation.netUnitCostPiasters,
+        );
         await ledger.applyDelta(
           txUuid: request.clientTxUuid,
           branchId: request.branchId,
@@ -281,6 +288,17 @@ class PurchaseService {
                 createdAt: Value(request.clientCreatedAt.toUtc()),
               ),
             );
+      }
+
+      if (request.supplierId != null && remaining > 0) {
+        await db.customUpdate(
+          'update local_suppliers set balance_piasters = balance_piasters + ? where id = ?',
+          variables: [
+            Variable.withInt(remaining),
+            Variable.withString(request.supplierId!),
+          ],
+          updates: {db.localSuppliers},
+        );
       }
 
       if (request.isOwnerDevice) {
@@ -310,6 +328,14 @@ class PurchaseService {
         }
       }
 
+      final localPurchaseItems = await (db.select(db.localPurchaseItems)
+            ..where((t) => t.purchaseId.equals(request.purchaseId)))
+          .get();
+      final itemIdFor = <String, String>{};
+      for (final item in localPurchaseItems) {
+        itemIdFor['${item.productId}|${item.quantityThousandths}'] = item.id;
+      }
+
       await db.into(db.syncOutbox).insert(
             SyncOutboxCompanion.insert(
               id: newId(),
@@ -330,6 +356,8 @@ class PurchaseService {
                 'p_items': [
                   for (var i = 0; i < request.lines.length; i++)
                     {
+                      'id': itemIdFor[
+                          '${request.lines[i].productId}|${request.lines[i].quantityThousandths}'],
                       'product_id': request.lines[i].productId,
                       'quantity': request.lines[i].quantityThousandths / 1000,
                       'unit_cost_piasters':

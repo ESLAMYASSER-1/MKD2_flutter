@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/failures.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
+import '../../../core/utils/workstation_document_numbers.dart';
 import '../../../data/local/phase1_db.dart';
 import '../application/quotation_service.dart';
 
@@ -462,11 +463,13 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
       _error = null;
     });
     try {
+      final quoteNumber =
+          await WorkstationDocumentNumbers(widget.service.db).nextNumber('QT');
       await widget.service.createQuotation(
         QuotationRequest(
           quotationId: const Uuid().v4(),
           clientTxUuid: const Uuid().v4(),
-          quoteNumber: 'QT-${DateTime.now().millisecondsSinceEpoch}',
+          quoteNumber: quoteNumber,
           branchId: widget.branchId,
           employeeId: widget.employeeId,
           customerId: _customerId,

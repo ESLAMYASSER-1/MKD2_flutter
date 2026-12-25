@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
+import '../../../core/utils/workstation_document_numbers.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../sales/presentation/invoice_printing.dart';
 import '../application/treasury_service.dart';
@@ -332,10 +333,12 @@ class _TreasuryPageState extends State<TreasuryPage> {
     );
     if (draft == null || !mounted) return;
     try {
+      final transferNumber =
+          await WorkstationDocumentNumbers(widget.db).nextNumber('TRF');
       await _service.recordInternalTransfer(
         TreasuryTransferRequest(
           transferId: const Uuid().v4(),
-          transferNumber: 'TRF-${DateTime.now().millisecondsSinceEpoch}',
+          transferNumber: transferNumber,
           branchId: widget.branchId,
           employeeId: widget.employeeId,
           cashToElectronic: draft.cashToElectronic,

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/failures.dart';
+import '../../../data/local/local_stock_cost_ledger.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
@@ -420,6 +421,12 @@ class OpeningBalanceService {
                   createdAt: now,
                 ),
               );
+          await LocalStockCostLedger(db).receive(
+            branchId: request.branchId,
+            productId: request.productId,
+            qtyInThousandths: request.quantityThousandths,
+            unitCostPiasters: request.unitCostPiasters,
+          );
           await LocalStockDeltaLedger(db).applyDelta(
             txUuid: clientTxUuid,
             branchId: request.branchId,

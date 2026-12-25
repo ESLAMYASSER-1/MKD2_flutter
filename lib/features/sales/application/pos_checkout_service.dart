@@ -270,6 +270,21 @@ class PosCheckoutService {
   static int _lineTotal(int qtyThousandths, int unitPrice) =>
       (qtyThousandths * unitPrice + 500) ~/ 1000;
 
+  Future<int> _resolveUnitCost(String branchId, String productId) async {
+    final branchCost = await (db.select(db.localBranchStockCosts)
+          ..where(
+            (t) => t.branchId.equals(branchId) & t.productId.equals(productId),
+          ))
+        .getSingleOrNull();
+    if (branchCost != null && branchCost.wacPiasters > 0) {
+      return branchCost.wacPiasters;
+    }
+    final productCost = await (db.select(db.localProductCosts)
+          ..where((t) => t.productId.equals(productId)))
+        .getSingleOrNull();
+    return productCost?.defaultPurchasePricePiasters ?? 0;
+  }
+
   Future<PosCheckoutResult> checkout(PosCheckoutRequest request) async {
     if (request.lines.isEmpty) {
       throw ArgumentError('A sale needs at least one line.');
@@ -280,6 +295,16 @@ class PosCheckoutService {
     final isCredit = request.paymentMethod == 'customer_credit';
     if (isCredit && request.customerId == null) {
       throw ArgumentError('A credit sale must be linked to a customer.');
+    }
+
+    final resolvedCosts = <String, int>{};
+    for (final line in request.lines) {
+      if (line.unitCostPiasters > 0) {
+        resolvedCosts[line.productId] = line.unitCostPiasters;
+      } else {
+        resolvedCosts[line.productId] =
+            await _resolveUnitCost(request.branchId, line.productId);
+      }
     }
 
     final lineResults = <PosSaleLineResult>[];
@@ -293,7 +318,8 @@ class PosCheckoutService {
       final lineDiscount = min(line.lineDiscountPiasters, gross);
       final total = gross - lineDiscount;
       subtotal += total;
-      cogs += _lineTotal(line.quantityThousandths, line.unitCostPiasters);
+      final unitCost = resolvedCosts[line.productId] ?? 0;
+      cogs += _lineTotal(line.quantityThousandths, unitCost);
       lineResults.add(
         PosSaleLineResult(
           productId: line.productId,
@@ -500,6 +526,13 @@ class PosCheckoutService {
                 unitPricePiasters: line.unitPricePiasters,
                 discountPiasters: Value(lineDiscount),
                 lineTotalPiasters: lineTotal,
+              ),
+            );
+        final resolvedUnitCost = resolvedCosts[line.productId] ?? 0;
+        await db.into(db.localSalesInvoiceItemCosts).insert(
+              LocalSalesInvoiceItemCostsCompanion.insert(
+                invoiceItemId: lineId,
+                costPiastersAtSale: Value(resolvedUnitCost),
               ),
             );
 

@@ -54,6 +54,13 @@ class LocalDatabaseBootstrap {
     }
 
     await dataDirectory.create(recursive: true);
+    // Best-effort cleanup of leftover plaintext temp backup/restore files.
+    final tmpBackup = Directory(p.join(dataDirectory.path, '.tmp_backup'));
+    if (await tmpBackup.exists()) {
+      try {
+        await tmpBackup.delete(recursive: true);
+      } catch (_) {}
+    }
     final dbFile = File(p.join(dataDirectory.path, databaseFileName));
     final restoredFile = File('${dbFile.path}.restored');
 

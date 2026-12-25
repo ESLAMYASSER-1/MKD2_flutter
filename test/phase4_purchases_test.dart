@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shop_manager/core/errors/failures.dart';
@@ -161,5 +163,20 @@ void main() {
     expect(rows.single.id, 'PUR-1');
     expect(await service.purchases(query: 'PUR-000001'), hasLength(1));
     expect(await service.purchases(query: 'nothing'), isEmpty);
+  });
+
+  test('the sync_purchase payload carries the local purchase item ids',
+      () async {
+    await service.createPurchase(request());
+    final outbox = (await db.select(db.syncOutbox).get())
+        .where((r) => r.eventType == 'sync_purchase')
+        .toList();
+    expect(outbox, hasLength(1));
+    final payload =
+        jsonDecode(outbox.single.payloadJson) as Map<String, dynamic>;
+    final items = payload['p_items'] as List<dynamic>;
+    expect(items, hasLength(1));
+    expect((items.single as Map<String, dynamic>)['id'],
+        (await db.select(db.localPurchaseItems).getSingle()).id);
   });
 }

@@ -63,11 +63,26 @@ class SupplierPaymentService {
     String Function()? newId,
   }) : newId = newId ?? (() => const Uuid().v4());
 
-  Future<int> _allocatedToPurchase(String purchaseId) async {
+  Future<int> _allocatedToPurchase(LocalPurchase purchase) async {
     final rows = await (db.select(db.localSupplierPaymentAllocations)
-          ..where((t) => t.purchaseId.equals(purchaseId)))
+          ..where((t) => t.purchaseId.equals(purchase.id)))
         .get();
-    return rows.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+    if (purchase.syncSeq == 0) {
+      return rows.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+    }
+    // Server already folded synced allocations into purchase.paidPiasters;
+    // only count still-unsynced local allocations (syncSeq == 0).
+    var sum = 0;
+    for (final row in rows) {
+      if (row.syncSeq > 0) continue;
+      final pay = await (db.select(db.localSupplierPayments)
+            ..where((t) => t.id.equals(row.paymentId)))
+          .getSingleOrNull();
+      if (pay == null || pay.syncSeq == 0) {
+        sum += row.amountPiasters;
+      }
+    }
+    return sum;
   }
 
   Future<SupplierPaymentResult> pay(SupplierPaymentRequest request) async {
@@ -85,12 +100,28 @@ class SupplierPaymentService {
           ..where((t) => t.supplierId.equals(request.supplierId))
           ..orderBy([(t) => OrderingTerm.asc(t.clientCreatedAt)]))
         .get();
+    final allReturns = await (db.select(db.localPurchaseReturns)
+          ..where((t) => t.supplierId.equals(request.supplierId)))
+        .get();
+    final returnedByPurchase = <String, int>{};
+    for (final r in allReturns) {
+      final purchaseId = r.originalPurchaseId;
+      if (purchaseId == null) continue;
+      if (r.status == 'reversed' || r.status == 'voided') continue;
+      returnedByPurchase.update(
+        purchaseId,
+        (value) => value + r.totalPiasters,
+        ifAbsent: () => r.totalPiasters,
+      );
+    }
     var left = request.amountPiasters;
     final allocations = <(String purchaseId, int amount)>[];
     for (final purchase in purchases) {
       if (left <= 0) break;
-      final open =
-          purchase.totalPiasters - purchase.paidPiasters - await _allocatedToPurchase(purchase.id);
+      final open = purchase.totalPiasters -
+          purchase.paidPiasters -
+          await _allocatedToPurchase(purchase) -
+          (returnedByPurchase[purchase.id] ?? 0);
       if (open <= 0) continue;
       final take = min(left, open);
       allocations.add((purchase.id, take));
@@ -195,6 +226,15 @@ class SupplierPaymentService {
               );
         }
       }
+
+      await db.customUpdate(
+        'update local_suppliers set balance_piasters = balance_piasters - ? where id = ?',
+        variables: [
+          Variable.withInt(request.amountPiasters),
+          Variable.withString(request.supplierId),
+        ],
+        updates: {db.localSuppliers},
+      );
 
       await db.into(db.syncOutbox).insert(
             SyncOutboxCompanion.insert(

@@ -129,10 +129,24 @@ class SupplierDirectoryService {
           .get();
 
   /// Allocated supplier payments per purchase id.
-  Future<Map<String, int>> allocatedByPurchase() async {
+  /// When [unsyncedOnly] is true, counts only allocations whose parent payment
+  /// has not been synced yet (to avoid double-counting against server-updated
+  /// `purchases.paid_piasters`).
+  Future<Map<String, int>> allocatedByPurchase({bool unsyncedOnly = false}) async {
     final rows = await db.select(db.localSupplierPaymentAllocations).get();
+    final paymentsById = unsyncedOnly
+        ? {
+            for (final p in await db.select(db.localSupplierPayments).get())
+              p.id: p,
+          }
+        : const <String, LocalSupplierPayment>{};
     final result = <String, int>{};
     for (final row in rows) {
+      if (unsyncedOnly) {
+        if (row.syncSeq > 0) continue;
+        final pay = paymentsById[row.paymentId];
+        if (pay != null && pay.syncSeq > 0) continue;
+      }
       result.update(
         row.purchaseId,
         (value) => value + row.amountPiasters,
@@ -143,17 +157,35 @@ class SupplierDirectoryService {
   }
 
   /// What we still owe each supplier: open purchases (total - paid -
-  /// allocations). Derived because the stored balance is a server mirror.
+  /// allocations - posted returns). For synced purchases (`syncSeq > 0`),
+  /// `paidPiasters` already includes synced allocations.
   Future<Map<String, int>> outstandingBySupplier() async {
     final purchases = await db.select(db.localPurchases).get();
-    final allocated = await allocatedByPurchase();
+    final allAllocated = await allocatedByPurchase();
+    final unsyncedAllocated = await allocatedByPurchase(unsyncedOnly: true);
+    final returns = await db.select(db.localPurchaseReturns).get();
+    final returnedByPurchase = <String, int>{};
+    for (final r in returns) {
+      final purchaseId = r.originalPurchaseId;
+      if (purchaseId == null) continue;
+      if (r.status == 'reversed' || r.status == 'voided') continue;
+      returnedByPurchase.update(
+        purchaseId,
+        (value) => value + r.totalPiasters,
+        ifAbsent: () => r.totalPiasters,
+      );
+    }
     final result = <String, int>{};
     for (final purchase in purchases) {
       final supplierId = purchase.supplierId;
       if (supplierId == null) continue;
+      final alloc = purchase.syncSeq > 0
+          ? (unsyncedAllocated[purchase.id] ?? 0)
+          : (allAllocated[purchase.id] ?? 0);
       final open = purchase.totalPiasters -
           purchase.paidPiasters -
-          (allocated[purchase.id] ?? 0);
+          alloc -
+          (returnedByPurchase[purchase.id] ?? 0);
       if (open > 0) {
         result.update(
           supplierId,

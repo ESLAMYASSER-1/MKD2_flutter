@@ -15,6 +15,7 @@ class AuthRepository {
   final SecurityStateStore security;
   final Future<AuthUserSnapshot?> Function()? cachedProfile;
   final Future<void> Function(AuthUserSnapshot)? saveProfile;
+  final Future<void> Function()? clearProfile;
   final DateTime Function() nowUtc;
 
   AuthRepository({
@@ -22,6 +23,7 @@ class AuthRepository {
     required this.security,
     this.cachedProfile,
     this.saveProfile,
+    this.clearProfile,
     DateTime Function()? nowUtc,
   }) : nowUtc = nowUtc ?? (() => DateTime.now().toUtc());
 
@@ -54,6 +56,9 @@ class AuthRepository {
   }
 
   Future<void> signOut() async {
+    try {
+      await clearProfile?.call();
+    } catch (_) {}
     await gateway.signOut();
     await security.clearOnlineVerification();
   }
@@ -61,6 +66,25 @@ class AuthRepository {
   /// Called after a successful server round-trip while the app is online.
   Future<void> recordOnlineVerification() =>
       security.recordOnlineVerification(nowUtc().toUtc());
+
+  Future<SecurityStateSnapshot> loadSecurityState() => security.load();
+
+  /// Persists the accumulated unverified-app-usage and the latest protected
+  /// clock reading so a restart / clock rollback cannot reset the 24h cap.
+  Future<void> persistOfflineUsage({
+    required Duration unverifiedAppUsage,
+    required DateTime protectedNowUtc,
+  }) async {
+    final current = await security.load();
+    await security.save(
+      current.copyWith(
+        unverifiedAppUsageMs: unverifiedAppUsage.inMilliseconds,
+        lastKnownUtcAt: protectedNowUtc.toUtc(),
+        monotonicCheckpointUtcAt: nowUtc().toUtc(),
+        isTimeUnverifiedMode: true,
+      ),
+    );
+  }
 
   AppSession _toSession(
     AuthUserSnapshot user, {

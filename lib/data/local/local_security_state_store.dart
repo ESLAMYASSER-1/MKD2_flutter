@@ -23,7 +23,7 @@ class SecurityStateSnapshot {
     this.unverifiedAppUsageMs = 0,
     this.lastOnlineVerifiedAt,
     this.workstationCode,
-    this.localSchemaVersion = 3,
+    this.localSchemaVersion = 5,
     this.lastBackupAt,
   });
 

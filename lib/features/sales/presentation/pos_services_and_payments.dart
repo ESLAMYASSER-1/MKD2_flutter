@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
+import '../../../core/utils/workstation_document_numbers.dart';
 import '../../../data/local/phase1_db.dart';
 import '../application/pos_checkout_service.dart';
 import '../application/pos_credit_payment_service.dart';
@@ -344,11 +345,13 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
       _error = null;
     });
     try {
+      final receiptNumber =
+          await WorkstationDocumentNumbers(widget.db).nextNumber('PAY');
       final result = await PosCreditPaymentService(db: widget.db).pay(
         PosCreditPaymentRequest(
           paymentId: const Uuid().v4(),
           clientTxUuid: const Uuid().v4(),
-          receiptNumber: 'PAY-${DateTime.now().millisecondsSinceEpoch}',
+          receiptNumber: receiptNumber,
           customerId: customer.id,
           branchId: widget.branchId,
           employeeId: widget.employeeId,

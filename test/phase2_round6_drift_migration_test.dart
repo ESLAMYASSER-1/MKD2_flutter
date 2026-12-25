@@ -81,7 +81,7 @@ void main() {
     addTearDown(db.close);
 
     // Opening runs onUpgrade(1 -> 4).
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
 
     final products = await db.select(db.localProducts).get();
     expect(products.single.name, 'Product');

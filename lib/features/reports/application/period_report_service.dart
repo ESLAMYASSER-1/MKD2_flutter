@@ -133,6 +133,8 @@ class PeriodReportService {
           (invoice) =>
               invoice.branchId == branchId &&
               inRange(invoice.clientCreatedAt) &&
+              invoice.status != 'reversed' &&
+              invoice.status != 'voided' &&
               invoice.saleType != 'reversal' &&
               invoice.saleType != 'deposit_reservation',
         )
@@ -142,6 +144,8 @@ class PeriodReportService {
           (invoice) =>
               invoice.branchId == branchId &&
               inRange(invoice.clientCreatedAt) &&
+              invoice.status != 'reversed' &&
+              invoice.status != 'voided' &&
               invoice.saleType == 'deposit_reservation',
         )
         .toList();

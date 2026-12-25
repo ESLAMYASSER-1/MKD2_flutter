@@ -121,10 +121,11 @@ select public.test_assert(
    where id = 'd5d5d5d5-0000-0000-0000-000000000001'),
   'cancel must mark the reservation cancelled');
 select public.test_assert(
-  (select count(*) from public.cashbox_movements
+  (select coalesce(sum(amount_piasters), 0) = 0
+   from public.cashbox_movements
    where source_id = 'd5d5d5d5-0000-0000-0000-000000000001'
-     and direction = 'out' and amount_piasters = 20000) = 1,
-  'cancel must refund the paid deposit to the drawer');
+     and direction = 'out'),
+  'cancel after partial delivery of full paid deposit (20000 delivered = 20000 paid) must refund 0');
 
 -- ===========================================================================
 -- 3) Reversing a treasury expense

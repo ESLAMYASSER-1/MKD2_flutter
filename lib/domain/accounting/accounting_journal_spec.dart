@@ -999,17 +999,40 @@ class AccountingJournalEngine {
     String? plumberId,
     String? driverId,
     bool isDeliveryPending = false,
+    int? depositAppliedPiasters,
+    int accountsReceivablePiasters = 0,
+    String? customerId,
   }) {
     final recognizedDeliveryFee = isDeliveryPending ? 0 : deliveryFeePiasters;
     final customerDepositCredit = deliveredGoodsNetPiasters +
         commissionPiasters +
         recognizedDeliveryFee;
+    final appliedDeposit = depositAppliedPiasters == null
+        ? customerDepositCredit
+        : depositAppliedPiasters < 0
+            ? 0
+            : (depositAppliedPiasters > customerDepositCredit
+                ? customerDepositCredit
+                : depositAppliedPiasters);
+    final ar = accountsReceivablePiasters > 0
+        ? accountsReceivablePiasters
+        : (customerDepositCredit - appliedDeposit > 0
+            ? customerDepositCredit - appliedDeposit
+            : 0);
     final lines = <JournalLineSpec>[
-      if (customerDepositCredit > 0)
+      if (appliedDeposit > 0)
         JournalLineSpec(
           accountCode: AccountCodes.customerDeposits,
           branchId: branchId,
-          debitPiasters: customerDepositCredit,
+          debitPiasters: appliedDeposit,
+        ),
+      if (ar > 0)
+        JournalLineSpec(
+          accountCode: AccountCodes.accountsReceivable,
+          branchId: branchId,
+          debitPiasters: ar,
+          partyId: customerId,
+          partyType: customerId == null ? null : 'customer',
         ),
       if (deliveredGoodsNetPiasters > 0)
         JournalLineSpec(

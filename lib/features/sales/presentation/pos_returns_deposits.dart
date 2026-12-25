@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
+import '../../../core/utils/workstation_document_numbers.dart';
 import '../../../data/local/phase1_db.dart';
 import '../application/invoice_balance_ledger.dart';
 import '../application/invoice_search.dart';
@@ -94,11 +95,13 @@ class _CreateDepositDialogState extends State<_CreateDepositDialog> {
       _error = null;
     });
     try {
+      final invoiceNumber =
+          await WorkstationDocumentNumbers(widget.db).nextNumber('DEP');
       final result = await PosDepositService(db: widget.db).createDeposit(
         PosDepositRequest(
           invoiceId: const Uuid().v4(),
           clientTxUuid: const Uuid().v4(),
-          invoiceNumber: 'DEP-${DateTime.now().millisecondsSinceEpoch}',
+          invoiceNumber: invoiceNumber,
           branchId: widget.branchId,
           employeeId: widget.employeeId,
           customerId: widget.customerId,
@@ -717,11 +720,13 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       _error = null;
     });
     try {
+      final returnNumber =
+          await WorkstationDocumentNumbers(widget.db).nextNumber('RET');
       final result = await _service.createReturn(
         PosReturnRequest(
           returnId: const Uuid().v4(),
           clientTxUuid: const Uuid().v4(),
-          returnNumber: 'RET-${DateTime.now().millisecondsSinceEpoch}',
+          returnNumber: returnNumber,
           originalInvoiceId: invoice.id,
           branchId: widget.branchId,
           employeeId: widget.employeeId,

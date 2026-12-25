@@ -1666,9 +1666,10 @@ begin
     v_net_unit := round(v_net_line / v_qty)::bigint;
 
     insert into public.purchase_items (
-      purchase_id, product_id, quantity, unit_cost_piasters,
+      id, purchase_id, product_id, quantity, unit_cost_piasters,
       net_unit_cost_piasters, line_total_piasters, sync_seq
     ) values (
+      coalesce((v_item->>'id')::uuid, gen_random_uuid()),
       p_purchase_id, v_product_id, v_qty, v_cost, v_net_unit, v_net_line, v_seq
     );
 
@@ -2728,6 +2729,15 @@ begin
     where id = (v_item->>'purchase_item_id')::uuid
       and purchase_id = p_original_purchase_id
     for update;
+    if not found then
+      -- Fallback for server-generated purchase item ids (offline items keep
+      -- their local ids in rpc_sync_purchase): match on product and quantity.
+      select * into v_pitem from public.purchase_items
+      where purchase_id = p_original_purchase_id
+        and product_id = (v_item->>'product_id')::uuid
+        and quantity = (v_item->>'quantity')::numeric(14,3)
+      for update;
+    end if;
     if not found then raise exception 'Purchase item not found'; end if;
     v_qty := (v_item->>'quantity')::numeric(14,3);
     if v_qty <= 0 then raise exception 'Invalid return quantity'; end if;

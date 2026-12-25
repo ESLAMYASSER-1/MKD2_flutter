@@ -13,10 +13,27 @@ typedef PullRowApplier = Future<void> Function(Map<String, Object?> row);
 /// Outbox status strings stored in `sync_outbox.status` (Part 2 §3.4).
 abstract final class OutboxDbStatus {
   static const pending = 'pending';
+  static const inFlight = 'in_flight';
   static const synced = 'synced';
   static const rejectedReview = 'rejected_review';
   static const heldDependency = 'held_dependency';
   static const voidedDependency = 'voided_dependency';
+  static const failed = 'failed';
+}
+
+class SyncLogEntry {
+  final DateTime timestampUtc;
+  final String level;
+  final String message;
+
+  const SyncLogEntry({
+    required this.timestampUtc,
+    required this.level,
+    required this.message,
+  });
+
+  String formatLine() =>
+      '[${timestampUtc.toIso8601String()}] [$level] $message';
 }
 
 class SyncPushReport {
@@ -40,10 +57,15 @@ class SyncPullReport {
   final int appliedRows;
   final int cursor;
 
+  /// Non-null when this table failed to pull; the cursor is left untouched so
+  /// the next run retries the same page.
+  final String? error;
+
   const SyncPullReport({
     required this.table,
     required this.appliedRows,
     required this.cursor,
+    this.error,
   });
 }
 
@@ -81,11 +103,61 @@ class SyncEngine {
   final SyncConflictSink? conflictSink;
   final int pullBatchSize;
   final int maxPullPagesPerTable;
+  final int maxTransientRetries;
 
   /// How many applied rows between two progress callbacks (keeps the bar
   /// moving without flooding the UI).
   final int progressEveryRows;
   final DateTime Function() nowUtc;
+
+  DateTime? _lastSuccessfulSyncAt;
+  String? _lastSyncError;
+  Future<SyncRunReport>? _activeRun;
+  final List<SyncLogEntry> _logEntries = <SyncLogEntry>[];
+
+  DateTime? get lastSuccessfulSyncAt => _lastSuccessfulSyncAt;
+  String? get lastSyncError => _lastSyncError;
+  List<SyncLogEntry> get logEntries => List.unmodifiable(_logEntries);
+
+  void _log(String level, String message) {
+    final sanitized = message
+        .replaceAll(
+          RegExp(r'Bearer\s+\S+', caseSensitive: false),
+          'Bearer [redacted]',
+        )
+        .replaceAll(
+          RegExp(r'eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+'),
+          '[jwt]',
+        );
+    _logEntries.add(
+      SyncLogEntry(
+        timestampUtc: nowUtc().toUtc(),
+        level: level,
+        message: sanitized,
+      ),
+    );
+    if (_logEntries.length > 200) {
+      _logEntries.removeRange(0, _logEntries.length - 200);
+    }
+  }
+
+  /// Resets retry-exhausted (`failed`) outbox entries back to `pending` so the
+  /// Owner can trigger an explicit retry from Sync Diagnostics.
+  Future<int> retryFailedOutbox() async {
+    final count = await (db.update(db.syncOutbox)
+          ..where((t) => t.status.equals(OutboxDbStatus.failed)))
+        .write(
+      const SyncOutboxCompanion(
+        status: Value(OutboxDbStatus.pending),
+        retryCount: Value(0),
+        lastError: Value(null),
+      ),
+    );
+    if (count > 0) {
+      _log('INFO', 'Owner reset $count failed outbox rows to pending');
+    }
+    return count;
+  }
 
   SyncEngine({
     required this.db,
@@ -95,6 +167,7 @@ class SyncEngine {
     // Larger pages = fewer round trips on the first (bootstrap) pull.
     this.pullBatchSize = 500,
     this.maxPullPagesPerTable = 1000,
+    this.maxTransientRetries = 5,
     this.progressEveryRows = 10,
     DateTime Function()? nowUtc,
   }) : nowUtc = nowUtc ?? (() => DateTime.now().toUtc());
@@ -105,6 +178,12 @@ class SyncEngine {
   Future<SyncPushReport> pushPending({
     void Function(int done, int total)? onProgress,
   }) async {
+    // Recover rows left in `in_flight` by an unexpected app close/crash so they
+    // are safely retried (server RPCs are idempotent by client_tx_uuid).
+    await (db.update(db.syncOutbox)
+          ..where((t) => t.status.equals(OutboxDbStatus.inFlight)))
+        .write(const SyncOutboxCompanion(status: Value(OutboxDbStatus.pending)));
+
     final rows = await (db.select(db.syncOutbox)
           ..where((t) => t.status.isIn(
                 [OutboxDbStatus.pending, OutboxDbStatus.heldDependency],
@@ -115,13 +194,18 @@ class SyncEngine {
           ]))
         .get();
 
-    final blocked = <String>{
-      for (final row in rows)
-        if (row.status == OutboxDbStatus.rejectedReview ||
-            row.status == OutboxDbStatus.heldDependency ||
-            row.status == OutboxDbStatus.voidedDependency)
-          row.clientTxUuid,
-    };
+    // Persisted rejected/voided/held/failed transactions may not be in [rows]
+    // (they are not pending), but anything depending on them must stay blocked
+    // across runs, not just during the run that failed or rejected them.
+    final blockedRows = await (db.select(db.syncOutbox)
+          ..where((t) => t.status.isIn([
+                OutboxDbStatus.rejectedReview,
+                OutboxDbStatus.voidedDependency,
+                OutboxDbStatus.heldDependency,
+                OutboxDbStatus.failed,
+              ])))
+        .get();
+    final blocked = {for (final row in blockedRows) row.clientTxUuid};
 
     var pushed = 0;
     var held = 0;
@@ -151,21 +235,34 @@ class SyncEngine {
         continue;
       }
 
+      await _updateOutbox(
+        row.id,
+        const SyncOutboxCompanion(status: Value(OutboxDbStatus.inFlight)),
+      );
+
       final payload =
           Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map);
-      final result = await transport.push(
-        eventType: row.eventType,
-        payload: payload,
-      );
+      late final PushResult result;
+      try {
+        result = await transport.push(
+          eventType: row.eventType,
+          payload: payload,
+        );
+      } catch (error) {
+        result = PushResult.transientError(error.toString());
+      }
 
       if (result.upgradeRequired) {
         // 426: keep the row pending/intact and stop pushing this run.
         await _updateOutbox(
           row.id,
           SyncOutboxCompanion(
+            status: const Value(OutboxDbStatus.pending),
             lastError: Value(result.errorCode ?? '426_upgrade_required'),
           ),
         );
+        _lastSyncError = result.errorCode ?? '426_upgrade_required';
+        _log('WARN', 'Push halted: upgrade required (426)');
         upgradeRequired = true;
         break;
       }
@@ -180,15 +277,31 @@ class SyncEngine {
             lastError: const Value(null),
           ),
         );
+        // A held row can commit once its own dependency clears; dependents
+        // waiting on it in this same pass must become pushable again.
+        blocked.remove(row.clientTxUuid);
         pushed++;
       } else if (result.transient) {
+        final nextRetry = row.retryCount + 1;
+        final exhausted = nextRetry >= maxTransientRetries;
         await _updateOutbox(
           row.id,
           SyncOutboxCompanion(
-            retryCount: Value(row.retryCount + 1),
+            status: Value(
+              exhausted ? OutboxDbStatus.failed : OutboxDbStatus.pending,
+            ),
+            retryCount: Value(nextRetry),
             lastError: Value(result.errorCode ?? 'transient_error'),
           ),
         );
+        _lastSyncError = result.errorCode ?? 'transient_error';
+        _log(
+          exhausted ? 'ERROR' : 'WARN',
+          'Transient error pushing ${row.eventType} (${row.clientTxUuid}): '
+          'attempt $nextRetry/$maxTransientRetries -> ${result.errorCode}',
+        );
+        // Still not committed in this run: dependents must not race ahead.
+        blocked.add(row.clientTxUuid);
         transientErrors++;
       } else {
         await _updateOutbox(
@@ -197,6 +310,12 @@ class SyncEngine {
             status: const Value(OutboxDbStatus.rejectedReview),
             lastError: Value(result.conflictType ?? result.errorCode ?? 'server_rejected'),
           ),
+        );
+        _lastSyncError = result.conflictType ?? result.errorCode ?? 'server_rejected';
+        _log(
+          'ERROR',
+          'Server rejected ${row.eventType} (${row.clientTxUuid}): '
+          '${result.conflictType ?? result.errorCode}',
         );
         blocked.add(row.clientTxUuid);
         rejected++;
@@ -245,6 +364,7 @@ class SyncEngine {
         .getSingleOrNull();
     var cursor = cursorRow?.lastSyncSeq ?? 0;
     var appliedRows = 0;
+    var reachedTip = false;
     // Highest server revision actually applied in this run. A poisoned cursor
     // (from an old bug) can be far ahead of the server sequence and make every
     // row look "already known"; deltas must not be confirmed from that.
@@ -257,17 +377,24 @@ class SyncEngine {
         afterSyncSeq: cursor,
         limit: pullBatchSize,
       );
-      if (pageData.rows.isEmpty) break;
+      if (pageData.rows.isEmpty) {
+        reachedTip = true;
+        break;
+      }
 
       final rows = [...pageData.rows]
         ..sort((a, b) => a.syncSeq.compareTo(b.syncSeq));
 
       await db.transaction(() async {
-        var txCursor = cursor;
+        // A cursor is inclusive: the next page starts after the last applied
+        // row. Rows sharing that seq within the same page must all be applied,
+        // so compare against the page baseline rather than the row cursor.
+        final pageStartCursor = cursor;
+        var txCursor = pageStartCursor;
         for (final row in rows) {
-          if (row.syncSeq <= txCursor) continue;
+          if (row.syncSeq <= pageStartCursor) continue;
           await applier(row.data);
-          txCursor = row.syncSeq;
+          if (row.syncSeq > txCursor) txCursor = row.syncSeq;
           if (row.syncSeq > maxAppliedSeq) maxAppliedSeq = row.syncSeq;
           appliedRows++;
           if (appliedRows % progressEveryRows == 0) {
@@ -288,7 +415,10 @@ class SyncEngine {
       // A page that applied nothing new would be re-fetched forever (e.g. a
       // server table without sync_seq in bootstrap mode): stop here.
       if (appliedRows == appliedBeforePage) break;
-      if (!pageData.hasMore) break;
+      if (!pageData.hasMore) {
+        reachedTip = true;
+        break;
+      }
     }
 
     // `branch_stock` carries the server quantity that unconfirmed local deltas
@@ -296,9 +426,38 @@ class SyncEngine {
     // the server quantity reached this device, so a delta is confirmed up to
     // that revision - never from the bare cursor, which an old runaway pull may
     // have pushed far past the real server sequence.
+    //
+    // Note: when a server RPC updates `branch_stock` (seq N) and then inserts
+    // `journal_lines` (seq N+k), the RPC's `sync_seq` can be slightly higher
+    // than `maxAppliedSeq` even though `branch_stock` already contains the
+    // committed change. Once `branch_stock` has been pulled to the tip
+    // (`reachedTip && maxAppliedSeq > 0`), all already-`synced` outbox deltas
+    // are reflected in `local_branch_stock` and can be confirmed safely.
     if (table == 'branch_stock' && maxAppliedSeq > 0) {
-      await LocalStockDeltaLedger(db)
-          .confirmCommitted(throughSeq: maxAppliedSeq);
+      final ledger = LocalStockDeltaLedger(db);
+      await ledger.confirmCommitted(throughSeq: maxAppliedSeq);
+      if (reachedTip) {
+        final pendingDeltas = await (db.selectOnly(
+          db.localStockDeltas,
+          distinct: true,
+        )
+              ..addColumns([db.localStockDeltas.txUuid])
+              ..where(db.localStockDeltas.confirmed.equals(false)))
+            .map((r) => r.read(db.localStockDeltas.txUuid)!)
+            .get();
+        if (pendingDeltas.isNotEmpty) {
+          final syncedRows = await (db.select(db.syncOutbox)
+                ..where(
+                  (t) =>
+                      t.clientTxUuid.isIn(pendingDeltas) &
+                      t.status.equals(OutboxDbStatus.synced),
+                ))
+              .get();
+          for (final row in syncedRows) {
+            await ledger.confirmTransaction(row.clientTxUuid);
+          }
+        }
+      }
     }
 
     return SyncPullReport(table: table, appliedRows: appliedRows, cursor: cursor);
@@ -330,11 +489,29 @@ class SyncEngine {
   }
 
   /// Push first, then pull every requested table in order, reporting one
-  /// progress step per pushed row and per pulled table.
+  /// progress step per pushed row and per pulled table. Uses a single-flight
+  /// mutex so concurrent callers (startup, timer, reconnect, manual button)
+  /// share the active run instead of racing.
   Future<SyncRunReport> runOnce({
     required List<String> tables,
     void Function(SyncProgress progress)? onProgress,
+  }) {
+    final active = _activeRun;
+    if (active != null) return active;
+    final run = _runOnceImpl(tables: tables, onProgress: onProgress);
+    _activeRun = run;
+    return run.whenComplete(() {
+      if (identical(_activeRun, run)) {
+        _activeRun = null;
+      }
+    });
+  }
+
+  Future<SyncRunReport> _runOnceImpl({
+    required List<String> tables,
+    void Function(SyncProgress progress)? onProgress,
   }) async {
+    _log('INFO', 'Sync run started (${tables.length} tables)');
     var pushTotal = 0;
     final push = await pushPending(
       onProgress: (processed, rows) {
@@ -348,6 +525,13 @@ class SyncEngine {
         );
       },
     );
+    if (push.upgradeRequired) {
+      onProgress?.call(
+        const SyncProgress(label: 'يلزم تحديث التطبيق', value: 1),
+      );
+      return SyncRunReport(push: push, pulls: const []);
+    }
+
     final steps = pushTotal + tables.length;
     final pulls = <SyncPullReport>[];
     for (var i = 0; i < tables.length; i++) {
@@ -359,26 +543,72 @@ class SyncEngine {
           value: steps == 0 ? 0 : base / steps,
         ),
       );
-      pulls.add(
-        await pullTable(
-          table,
-          onRows: (rows) {
-            // Creep inside this table's slice so the bar moves row by row
-            // without ever claiming the table is finished early.
-            final creep = rows / (rows + pullBatchSize);
-            onProgress?.call(
-              SyncProgress(
-                label: 'سحب $table ($rows صف)',
-                value: steps == 0 ? 0 : (base + creep) / steps,
-              ),
-            );
-          },
-        ),
-      );
+      try {
+        pulls.add(
+          await pullTable(
+            table,
+            onRows: (rows) {
+              // Creep inside this table's slice so the bar moves row by row
+              // without ever claiming the table is finished early.
+              final creep = rows / (rows + pullBatchSize);
+              onProgress?.call(
+                SyncProgress(
+                  label: 'سحب $table ($rows صف)',
+                  value: steps == 0 ? 0 : (base + creep) / steps,
+                ),
+              );
+            },
+          ),
+        );
+      } catch (error) {
+        // Keep pulling remaining tables; surface this failure in the report so
+        // the UI does not silently treat it as an empty successful pull.
+        _lastSyncError = '$table: $error';
+        _log('ERROR', 'Pull failed on $table: $error');
+        pulls.add(
+          SyncPullReport(
+            table: table,
+            appliedRows: 0,
+            cursor: -1,
+            error: error.toString(),
+          ),
+        );
+      }
     }
+    // Note: local_stock_deltas are confirmed exclusively inside pullTable('branch_stock')
+    // using branch_stock's own maxAppliedSeq once server stock quantities arrive.
+    // Never confirm stock deltas from another table's cursor.
+
+    final hadFailures =
+        push.transientErrors > 0 || pulls.any((r) => r.error != null);
+    if (!hadFailures) {
+      _lastSuccessfulSyncAt = nowUtc().toUtc();
+      if (push.rejected == 0) {
+        _lastSyncError = null;
+      }
+    }
+    _log(
+      hadFailures ? 'WARN' : 'INFO',
+      'Sync run finished: pushed=${push.pushed}, rejected=${push.rejected}, '
+      'transient=${push.transientErrors}, pulledRows=${pulls.fold<int>(0, (s, r) => s + r.appliedRows)}',
+    );
+    // Prevent unbounded outbox growth; keep recent synced rows for diagnostics.
+    try {
+      await cleanupSyncedOutbox();
+    } catch (_) {}
     onProgress?.call(
       const SyncProgress(label: 'اكتملت المزامنة', value: 1),
     );
     return SyncRunReport(push: push, pulls: pulls);
+  }
+
+  Future<void> cleanupSyncedOutbox({int keepLatest = 500}) async {
+    final synced = await (db.select(db.syncOutbox)
+          ..where((t) => t.status.equals(OutboxDbStatus.synced))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
+    if (synced.length <= keepLatest) return;
+    final toDelete = synced.skip(keepLatest).map((r) => r.id).toList();
+    await (db.delete(db.syncOutbox)..where((t) => t.id.isIn(toDelete))).go();
   }
 }

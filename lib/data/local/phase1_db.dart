@@ -138,7 +138,7 @@ class LocalSecurityStates extends Table {
   IntColumn get unverifiedAppUsageMs => integer().withDefault(const Constant(0))();
   DateTimeColumn get lastOnlineVerifiedAt => dateTime().nullable()();
   TextColumn get workstationCode => text().nullable()();
-  IntColumn get localSchemaVersion => integer().withDefault(const Constant(4))();
+  IntColumn get localSchemaVersion => integer().withDefault(const Constant(5))();
   DateTimeColumn get lastBackupAt => dateTime().nullable()();
 
   @override
@@ -157,6 +157,21 @@ class SyncCursors extends Table {
 
   @override
   Set<Column> get primaryKey => {tableKey};
+}
+
+/// Maps a server-generated row id to the local (offline-generated) row id.
+///
+/// The server allocates its own ids for invoices/items/returns pushed from a
+/// PC, so pulls must relink to the row that already exists locally instead of
+/// inserting a duplicate or losing references held by local documents.
+class LocalSyncIdMap extends Table {
+  TextColumn get entityType => text()();
+  TextColumn get serverId => text()();
+  TextColumn get localId => text()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {entityType, serverId};
 }
 
 /// Effective local stock rule (Part 1 §1.1): server quantities are never
@@ -185,6 +200,7 @@ class LocalStockDeltas extends Table {
     SyncOutbox,
     LocalSecurityStates,
     SyncCursors,
+    LocalSyncIdMap,
     LocalStockDeltas,
     // Catalog, parties, branches.
     LocalBranches,
@@ -260,7 +276,7 @@ class Phase1Database extends _$Phase1Database {
   Phase1Database(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -331,6 +347,29 @@ class Phase1Database extends _$Phase1Database {
             await m.addColumn(localStockMovements, localStockMovements.syncSeq);
 
             await m.createAll();
+          }
+          // v5: server -> local id map for rows whose server id differs from
+          // the offline local id, and sync_seq on journal lines so repeated
+          // pulls skip unchanged rows. Guarded because the v4 `createAll()`
+          // above already creates missing tables using the current schema.
+          if (from < 5) {
+            final lineColumns = await m.database
+                .customSelect('PRAGMA table_info("local_journal_lines")')
+                .get();
+            if (!lineColumns.any(
+              (column) => column.read<String>('name') == 'sync_seq',
+            )) {
+              await m.addColumn(localJournalLines, localJournalLines.syncSeq);
+            }
+            final mapTable = await m.database
+                .customSelect(
+                  "SELECT name FROM sqlite_master WHERE type = 'table' "
+                  "AND name = 'local_sync_id_map'",
+                )
+                .get();
+            if (mapTable.isEmpty) {
+              await m.createTable(localSyncIdMap);
+            }
           }
         },
       );

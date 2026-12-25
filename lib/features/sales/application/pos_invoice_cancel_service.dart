@@ -279,10 +279,14 @@ class PosInvoiceCancelService {
         }
       }
 
-      // The invoice had no collections, so any plan rows are still unpaid.
-      await (db.delete(db.localInstallmentSchedules)
+      // Keep the plan rows for audit trail; mark them voided.
+      await (db.update(db.localInstallmentSchedules)
             ..where((t) => t.invoiceId.equals(invoice.id)))
-          .go();
+          .write(
+        const LocalInstallmentSchedulesCompanion(
+          status: Value('voided'),
+        ),
+      );
 
       await (db.update(db.localSalesInvoices)
             ..where((t) => t.id.equals(invoice.id)))
@@ -353,6 +357,7 @@ class PosInvoiceCancelService {
             SyncOutboxCompanion.insert(
               id: newId(),
               clientTxUuid: request.clientTxUuid,
+              dependsOnTxUuid: Value(invoice.clientTxUuid),
               eventType: 'sync_document_reversal',
               payloadJson: jsonEncode({
                 'p_client_tx_uuid': request.clientTxUuid,

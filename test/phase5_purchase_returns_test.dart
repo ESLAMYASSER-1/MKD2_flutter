@@ -128,7 +128,8 @@ void main() {
       expect(effective.effectiveQuantityThousandths, 3000);
 
       final supplier = await db.select(db.localSuppliers).getSingle();
-      expect(supplier.balancePiasters, 2000);
+      // Seeded 10000 + purchase AP 20000 (paid 0) - AP return 8000 = 22000.
+      expect(supplier.balancePiasters, 22000);
 
       final entry = (await db.select(db.localJournalEntries).get()).singleWhere(
         (e) => e.referenceType == 'purchase_return',
@@ -177,7 +178,8 @@ void main() {
     expect(lines.where((l) => l.accountCode == '2101'), isEmpty);
 
     final supplier = await db.select(db.localSuppliers).getSingle();
-    expect(supplier.balancePiasters, 10000);
+    // Seeded 10000 + purchase AP 20000 (paid 0); cash refund does not reduce AP.
+    expect(supplier.balancePiasters, 30000);
   });
 
   test('returns are capped by the purchased quantity', () async {

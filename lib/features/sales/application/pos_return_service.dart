@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../data/local/local_cashbox_shift_resolver.dart';
+import '../../../data/local/local_stock_cost_ledger.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
@@ -235,13 +236,33 @@ class PosReturnService {
 
     // The original invoice stays immutable: the return document is the link,
     // and the settled/open amounts are derived from the receipts and returns.
-    final settledPaid = await settledAmountOf(db, invoice);
     final alreadyRefunded = await _cashRefundedForInvoice(invoice.id);
     final openBefore = await openAmountOf(db, invoice);
-    final maxReturnable = openBefore + max<int>(0, settledPaid - alreadyRefunded);
+    final saleCashRows = await (db.select(db.localCashboxMovements)
+          ..where(
+            (t) =>
+                t.sourceId.equals(invoice.id) &
+                t.sourceType.equals('sale') &
+                t.direction.equals('in'),
+          ))
+        .get();
+    var cashTaken =
+        saleCashRows.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+    final allocations = await (db.select(db.localPaymentAllocations)
+          ..where((t) => t.invoiceId.equals(invoice.id)))
+        .get();
+    // Real cash/electronic collected after sale (allocated), not credit-applied.
+    cashTaken += allocations.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+    if (saleCashRows.isEmpty && allocations.isEmpty && invoice.paidPiasters > 0) {
+      // Legacy/manual records without movement rows: keep old behavior.
+      cashTaken = invoice.paidPiasters;
+    }
+    final cashAvailable = max<int>(0, cashTaken - alreadyRefunded);
+    // Do not refund customer credit as cash; only cash actually taken + open debt.
+    final maxReturnable = openBefore + cashAvailable;
     if (maxReturnable <= 0) {
       throw const ReturnValidationException(
-        'لا يوجد مبلغ متبقٍ يستحق الاسترجاع على هذه الفاتورة.',
+        'لا يمكن إرجاع قيمة أكبر من المستحق/المدفوع نقدًا لهذه الفاتورة.',
       );
     }
 
@@ -282,7 +303,7 @@ class PosReturnService {
       plumberCurrentBalancePiasters: 0,
       isDeliveryPending: false,
       deliveryFeePiasters: 0,
-      invoiceTotalPaidPiasters: max(0, settledPaid - alreadyRefunded),
+      invoiceTotalPaidPiasters: cashAvailable,
       invoiceRemainingDebtPiasters: openBefore,
       refundPaymentMethod: request.refundPaymentMethod,
     );
@@ -376,6 +397,18 @@ class PosReturnService {
                 createdAt: request.clientCreatedAt.toUtc(),
               ),
             );
+        final costRow = await (db.select(db.localSalesInvoiceItemCosts)
+              ..where((t) => t.invoiceItemId.equals(item.id)))
+            .getSingleOrNull();
+        final unitCost = costRow?.costPiastersAtSale ?? 0;
+        if (unitCost > 0) {
+          await LocalStockCostLedger(db).receive(
+            branchId: request.branchId,
+            productId: item.productId,
+            qtyInThousandths: line.quantityThousandths,
+            unitCostPiasters: unitCost,
+          );
+        }
         await ledger.applyDelta(
           txUuid: request.clientTxUuid,
           branchId: request.branchId,
@@ -398,6 +431,50 @@ class PosReturnService {
               lastActivityAt: Value(request.clientCreatedAt.toUtc()),
             ),
           );
+        }
+      }
+
+      // Keep installment plan consistent with the reduced open amount.
+      final newOpen = await openAmountOf(db, invoice);
+      final scheduleRows = await (db.select(db.localInstallmentSchedules)
+            ..where((t) => t.invoiceId.equals(invoice.id))
+            ..orderBy([(t) => OrderingTerm.desc(t.installmentNo)]))
+          .get();
+      if (scheduleRows.isNotEmpty) {
+        var remainingCap = newOpen < 0 ? 0 : newOpen;
+        // Keep paid amounts, trim from the end.
+        final asc = scheduleRows.reversed.toList();
+        var remainingToDistribute = remainingCap;
+        for (final row in asc) {
+          if (row.status == 'voided') continue;
+          final keep = remainingToDistribute <= 0
+              ? 0
+              : (remainingToDistribute >= row.paidPiasters
+                  ? (remainingToDistribute >= row.amountPiasters
+                      ? row.amountPiasters
+                      : remainingToDistribute)
+                  : row.paidPiasters);
+          remainingToDistribute -= keep;
+          final newPaid = row.paidPiasters > keep ? keep : row.paidPiasters;
+          final newAmount = keep;
+          final status = newAmount <= 0
+              ? 'voided'
+              : (newPaid >= newAmount
+                  ? 'paid'
+                  : (newPaid > 0 ? 'partial' : 'pending'));
+          if (newAmount != row.amountPiasters ||
+              newPaid != row.paidPiasters ||
+              status != row.status) {
+            await (db.update(db.localInstallmentSchedules)
+                  ..where((t) => t.id.equals(row.id)))
+                .write(
+              LocalInstallmentSchedulesCompanion(
+                amountPiasters: Value(newAmount),
+                paidPiasters: Value(newPaid),
+                status: Value(status),
+              ),
+            );
+          }
         }
       }
 
@@ -450,9 +527,11 @@ class PosReturnService {
             SyncOutboxCompanion.insert(
               id: newId(),
               clientTxUuid: request.clientTxUuid,
+              dependsOnTxUuid: Value(invoice.clientTxUuid),
               eventType: 'sync_sale_return',
               payloadJson: jsonEncode({
                 'p_client_tx_uuid': request.clientTxUuid,
+                'p_return_id': request.returnId,
                 'p_return_number': request.returnNumber,
                 'p_original_invoice_id': request.originalInvoiceId,
                 'p_branch_id': request.branchId,

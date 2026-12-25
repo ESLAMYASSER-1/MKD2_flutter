@@ -1,0 +1,531 @@
+00:00 +0: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart
+00:00 +0: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart: saves, reads and clears the data location pointer
+00:00 +1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart: a corrupt pointer is ignored instead of crashing
+00:00 +2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart: the pointer wins over the default folder
+00:00 +3: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: explains each stored balance from documents and payments
+00:01 +4: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: returns ignore invoices settled by returns
+00:01 +5: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: settling a difference posts an opening balance and clears it
+00:02 +6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: settling a difference posts an opening balance and clears it
+00:02 +7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: settling a difference posts an opening balance and clears it
+00:03 +8: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/parties_ledger_test.dart: the plumbers screen lists plumbers and their payouts
+00:03 +9: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase1_encrypted_db_test.dart: Encrypted Drift DB (sqlite3mc) works on Windows, rejects wrong key, searches 5000 items < 1s, and records offline sale atomically
+00:03 +10: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/parties_ledger_test.dart: the drivers screen lists drivers
+00:03 +11: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/parties_ledger_test.dart: adding a plumber writes the row and a sync event
+00:05 +12: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase1_supabase_sync_test.dart: Supabase Auth, RLS isolation, 2-client sync, and idempotent retry
+  Skip: Skipped: set SUPABASE_URL, SUPABASE_ANON_KEY, TEST_OWNER_EMAIL/PASSWORD, TEST_EMPLOYEE_EMAIL/PASSWORD to run live Supabase sync test.
+00:05 +12 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 1. Cross-branch sale uses exact source WAC for COGS and never alters invoicing WAC
+00:05 +13 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 2a. Sales return when plumber installed: supports customer deduction or store-absorbed 6105 with mandatory reason
+00:05 +14 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 2b. Sales return when plumber did NOT install after payout: reverses commission into negative balance & reduces end installments first
+00:05 +15 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 3. Delivery fee on return: refunded and pending hold (2204) reversed only when delivery is still pending
+00:05 +16 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 4. Purchase return recalculates WAC normally and posts zero-qty or negative residual to 5102
+00:05 +17 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_archive_size_test.dart: Archiving DELETE does not shrink reported SQLite size until VACUUM
+00:05 +18 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_archive_size_test.dart: Archiving DELETE does not shrink reported SQLite size until VACUUM
+00:05 +19 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_archive_size_test.dart: Archiving DELETE does not shrink reported SQLite size until VACUUM
+SQLite archive size measurement (bytes): before=5230592 afterDelete=5230592 afterVacuum=98304 (page_count x page_size: 1277 x 4096 = 5230592 -> 1277 x 4096 = 5230592 -> 24 x 4096 = 98304)
+00:06 +20 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 3 & 4: Reversals mirror posted expenses, payouts, transfers, purchases, and returns cleanly
+00:06 +21 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 5: Restore recreates auth accounts from user_profiles.email preserving UUIDs and allowing real login
+00:06 +22 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 6: Owner pulls all server years while Employee pulls only last 2 years of sales docs
+00:06 +23 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 7: Sync pull updates server_quantity without overwriting unsynced local outbox deltas
+00:06 +24 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 8: InvoiceSettingsConfig supports all paper sizes, custom mm, orientation, margins, font, numbering, and toggles
+00:06 +25 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 9: Sales return recalculates receiving branch WAC at original sale cost
+00:06 +26 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 10: Deposit cancellation after partial delivery handles both Refund Case and Debt Case accurately
+00:06 +27 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Round 4 #4: Physical Set is one stocked item; disassembly splits Set WAC across components and blocks invalid conversions
+00:06 +28 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 12: Purchase discount allocates proportionally before WAC & purchase return blocks returning > stock
+00:06 +29 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 13: InstallmentScheduleEntry supports opening installments without an invoice and enforces XOR
+00:06 +30 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 14 & 15: Conflicting cash return posts to 1109 suspense; deactivated user offline action is accepted & flagged
+00:06 +31 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Security 17: Confidential salary expenses and owner withdrawals are hidden from employee sync
+00:06 +32 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #2: Archive carry-forward carries balance sheet only, rolls P&L to 3301, and keeps retained-year P&L reports identical
+00:07 +33 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #3: Write RPCs acquire global advisory lock BEFORE row locks to eliminate AB-BA deadlocks
+00:07 +34 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #4: Employee pull includes all open invoices, deposits, and installments regardless of age
+00:07 +35 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #5: EffectiveLocalStock keeps delta until pull confirms committedServerSyncSeq and retains rejected/held physical moves
+00:07 +36 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #6: Deposit cancellation when store bears 6105 does NOT deduct commission from customer refund
+00:07 +37 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #7: Purchase return blocks against (quantity - reserved_qty)
+00:07 +38 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #8: InvoiceSettingsConfig includes showColor/showSize, locks required totals, and prevents duplicate null-branch rows
+00:07 +39 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #9: Reversals supported for owner_withdrawals, inventory_adjustments, and deliveries
+00:07 +40 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #10: Employee PC stores opening installments cleanly with zero local opening_balances FK rows
+00:07 +41 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #11: Employee shift close sees opaque Owner cash-out total only & post-close arrival recalculates and alerts Owner
+00:07 +42 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #12: Clock that was wrongly ahead online and then corrected resets cleanly via server time
+00:07 +43 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #1: own sync_seq on child/join tables reaches second PC user deactivation, permission flag change, Set component edit, and partial line delivery all pull incrementally
+00:07 +44 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #2: permissions, payouts, and Daily Owner report flags employees may create customers/plumbers but only owner edits protected fields
+00:07 +45 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #2: permissions, payouts, and Daily Owner report flags plumber/driver payouts require owner or explicit can_payout (default off)
+00:07 +46 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #2: permissions, payouts, and Daily Owner report flags daily owner report lists commissions above configurable threshold and all manual price overrides without costs
+00:07 +47 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #3: cancelled_qty in reservation invariant & daily audit reserved_qty = SUM(quantity - delivered_qty - cancelled_qty) over open deposit lines
+00:07 +48 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #3: cancelled_qty in reservation invariant & daily audit deposit cancellation writes cancelled_qty and releases reserved quantity
+00:07 +49 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #4 & #5: archive FK migration and write lockdown SQL archive FK migration fixes composite PK mismatch, removes circular reference, and revokes direct writes
+00:07 +50 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #6: DPAPI-protected local DB key policy random 256-bit key at install with DPAPI and defined profile-loss behavior
+00:07 +51 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:07 +52 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:07 +53 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:07 +54 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:07 +55 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:07 +56 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:07 +57 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #9: local_stock_deltas table shape & Part 2/Part 4 consistency effective qty/reserved use only unconfirmed local_stock_deltas rows
+00:07 +58 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #1: price changes, price_history, delivery-time repricing, discount % carry and cancellation examples
+00:07 +59 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #10: archived-year P&L snapshot vs retained 2022 chain archived-year report reads carried_forward_snapshot and is unaffected by later live 2022 changes
+00:07 +60 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #10: archived-year P&L snapshot vs retained 2022 chain archived-year report reads carried_forward_snapshot and is unaffected by later live 2022 changes
+00:07 +61 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #10: archived-year P&L snapshot vs retained 2022 chain archived-year report reads carried_forward_snapshot and is unaffected by later live 2022 changes
+00:07 +62 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #10: archived-year P&L snapshot vs retained 2022 chain archived-year report reads carried_forward_snapshot and is unaffected by later live 2022 changes
+00:07 +63 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #5: owner price button (owner signed-in PC only, offline this-invoice option)
+00:07 +64 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #11: chain-root deletion markers & cascade purge one root marker purges whole local chain and blocks cascaded re-upload
+00:07 +65 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #6: company/supplier lists and default_supplier_id
+00:07 +66 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #6: company/supplier lists and default_supplier_id
+00:07 +67 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items Owner voiding rejected dependency voids held dependents transitively and retains physical deltas
+00:07 +68 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items Owner voiding rejected dependency voids held dependents transitively and retains physical deltas
+00:07 +69 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #8: F4 owner profit panel
+00:07 +70 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items Owner cash-out attaches to branch open shift or is blocked with open a shift first
+00:07 +71 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #9: printed discounts & return allocation
+00:07 +72 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items quotation converts on client at current local prices and is sent as normal sync_sale
+00:07 +73 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #10: payment allocation oldest-first (customer + supplier), credit ┘ä┘ç, idempotent/reversible
+00:07 +74 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #10: payment allocation oldest-first (customer + supplier), credit ┘ä┘ç, idempotent/reversible
+00:07 +75 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items customer credit balances at opening: negative signed balance posts Cr 1201 / Dr 3101
+00:07 +76 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #11: collection receipt fields, unique receipt_number, same print path, reprint mark
+00:07 +77 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items design docs contain applied note, single 3.3 section, and credit_limit_exceeded naming
+00:07 +78 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items design docs contain applied note, single 3.3 section, and credit_limit_exceeded naming
+00:07 +79 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items design docs contain applied note, single 3.3 section, and credit_limit_exceeded naming
+00:07 +80 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 migration & SQL review test files migration drops legacy header fields after backfill and adds Round-4 columns
+00:07 +81 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 migration & SQL review test files migration is marked local-only (not pushed to cloud)
+00:07 +82 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 migration & SQL review test files SQL review test covers new tables, RLS, sync_seq triggers, lockdown
+00:07 +83 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation worked numbers: A net 1000, B net 500, invoice discount 150 -> A 100, B 50
+00:07 +84 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation set line with both line and invoice discount: net 8400, invoice discount 420 -> allocated 420, refundable 7980
+00:07 +85 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation odd-piaster rounding: nets 100/101/102, discount 100 -> 33/33/34 sum 100
+00:07 +86 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation rejects discount larger than net subtotal
+00:07 +87 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: return refund proration line refundable 900, sold 2: return 1 -> 450, next 1 -> 450, sum 900
+00:07 +88 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: return refund proration line refundable 901, sold 2: return 1 -> 450, next 1 -> 451, sum 901
+00:07 +89 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: return refund proration several partial returns summing exactly to line net
+00:07 +90 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation worked example: set cost 4200, component prices 3000/2500/1500 -> costs 1800/1500/900
+00:08 +91 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation block rules: missing recipe, blocked set stock, allowed
+00:08 +92 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation assembly blocked when a recipe component is short
+00:08 +93 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation POS shortage hint: available 3, requested 5 -> "Available 3, a set can be disassembled"
+00:08 +94 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #3: overdue installments & customer balance display overdue = due before today (protected clock) and status pending/partial
+00:08 +95 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #3: overdue installments & customer balance display customer balance display direction label
+00:08 +96 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Invoice settings print toggles (Round 4 #3/#9) show_discount defaults on for A4 and off for thermal58
+00:08 +97 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Invoice settings print toggles (Round 4 #3/#9) show_previous_balance and show_overdue_installments default true
+00:08 +98 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first worked numbers: 5,000 paid against 10,000 over two invoices -> A 4,000, B 1,000
+00:08 +99 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first overpayment: 5,000 paid against 3,000 debt -> 3,000 allocated, 2,000 customer credit ┘ä┘ç
+00:08 +100 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first reversal removes payment allocations and restores invoice remaining
+00:08 +101 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first installment invoice + opening balance: opening first, then earliest unpaid installment
+00:08 +102 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first employee picks a specific invoice: settled first, then oldest-first
+00:08 +103 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first same customer paying at both branches concurrently (commit-serialized) -> no double allocation
+00:08 +104 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first retries: replaying the same payment outbox payload never duplicates allocations
+00:08 +105 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first supplier payments use the same oldest-first rule and advances net against later purchases
+00:08 +106 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:08 +107 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:08 +108 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:08 +109 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:08 +110 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:08 +111 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals owner_personal payment leaves shift count/expected cash unchanged; no shift_id required
+00:08 +112 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C1: Example C corrected with 6105 before 2201 clearing and 2201 = 0 in A/B/C
+00:08 +113 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C1: Example C corrected with 6105 before 2201 clearing and 2201 = 0 in A/B/C
+00:08 +114 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C2: owner_reimbursement excluded from employee cashbox RLS/local sync; opaque owner cash-out
+00:08 +115 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals reversal mirrors 3102 lines exactly with balanced journal
+00:08 +116 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C3/D8: DPAPI blob removed from Drift local_security_state; stored in protected file outside encrypted DB
+00:08 +117 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C3/D8: DPAPI blob removed from Drift local_security_state; stored in protected file outside encrypted DB
+00:08 +118 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals advance payment before receipt stays supplier balance in our favor and netted on later receipt
+00:08 +119 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C4: child tables audited for parent scope; employee B1 reads B2 invoice services
+00:08 +120 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C5: sales_invoice_adjustments table
+00:08 +121 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C6: delivery_item_id, most recent lot first, worked lot numbers
+00:08 +122 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C7: drivers directory, driver_id references
+00:08 +123 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C8: per-row transport_status/transport_done_at, sync_transport_done(service_id)
+00:08 +124 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C9: effective discount percent basis points
+00:08 +125 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C10: sales_invoice_line_set_components snapshot
+00:08 +126 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C11: set conversion local deltas, reversal blocks
+00:08 +127 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C12: customer_credit, opening_balances direction
+00:08 +128 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C14: 2204 Delivery Fees Held replaces pending holds in 2201
+00:08 +129 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C15: private helper schema, updated_at bump triggers, CHECKs, deferred allocation triggers
+00:08 +130 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C16: Round-4 B1-B12 acceptance matrix with actual archive output
+00:08 +131 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C17: quotation_already_converted, immutable child tables
+00:08 +132 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: Round 5 migration and SQL review test carry the round-5 changes
+00:08 +133 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C1: Examples A/B/C end with 2201 = 0 after cancellation Example A (refund 216) ends 2201 = 0 and balanced
+00:09 +134 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C1: Examples A/B/C end with 2201 = 0 after cancellation Example B (debt 234) ends 2201 = 0 and balanced
+00:09 +135 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C1: Examples A/B/C end with 2201 = 0 after cancellation Example C (store bears 6105): 2201=216 after delivery, Dr 6105 44 / Cr 2201 44 then Dr 2201 260 / Cr 1101 260 -> 2201=0
+00:09 +136 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C2/C3/C4: opaque employee projection, DPAPI file, child scope C2: employee cashbox projection has one combined opaque column; owner_reimbursement movements excluded
+00:09 +137 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C2/C3/C4: opaque employee projection, DPAPI file, child scope C3: deleting the protected key blob file blocks DB open; recovery path uses Owner backup
+00:09 +138 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C2/C3/C4: opaque employee projection, DPAPI file, child scope C4: all pull-scope child tables audited for parent scope, no cost columns
+00:09 +139 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C5: sales_invoice_adjustments and remaining formula C5/D7: adjustments are memos; Example A revenue 440 and remaining formula
+00:09 +140 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C6: delivery-lot returns use delivery_items.net_line_total_piasters 4 units at 110 + 6 units at 120, return 5 -> most recent lot first = 600 EGP
+00:09 +141 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C7/C8: drivers party_type and per-delivery transport completion C7: drivers directory, employee create, 2203 lines party_type=driver
+00:09 +142 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C7/C8: drivers party_type and per-delivery transport completion C8: two delivery rows one done one pending, derived status pending, then return refunds only pending row
+00:09 +143 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C9: carried effective discount percent (fixed discount does not disappear) line 10 x 100 with fixed discount 50 = 5%; repriced to 110 -> net 1,045
+00:09 +144 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C10: Set sale component snapshot and single-part return set sold 6,000, cost 4,200; component prices change; return part uses stored share; sum = set net
+00:09 +145 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C11: set conversion local deltas, reversal blocks and mirror sync_set_conversion writes set -n / components +n deltas or reverse
+00:09 +146 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:09 +147 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:09 +148 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:09 +149 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:09 +150 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:09 +151 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:09 +152 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C14/C15/C17: 2204 held fees, allocation limit, owner return & quotation race C15: allocation sum cannot exceed payment amount; private helper schema list
+00:09 +153 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C14/C15/C17: 2204 held fees, allocation limit, owner return & quotation race C17: owner_personal purchase return destination chosen by owner; quotation double-conversion first wins
+00:09 +154 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C14/C15/C17: 2204 held fees, allocation limit, owner return & quotation race C17: owner_personal purchase return destination chosen by owner; quotation double-conversion first wins
+00:09 +155 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D3: user_has_flag reads each flag; SECURITY DEFINER + fixed search_path + grants
+00:09 +156 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D4: child policies follow parent invoice scope, never source_branch_id; drivers readable
+00:09 +157 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D5: cost moved to owner-only companion table
+00:09 +158 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D6: deposit pending fees stay in 2201; 2204 only for standard sales; A/B/C = 0
+00:09 +159 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D7: adjustments are memo rows with no journal template
+00:09 +160 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D8: guarded legacy backfill, constraint triggers, revokes, inline FK, no local table drop
+00:09 +161 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D9: acceptance matrix uses consistent EGP/piaster worked numbers
+00:09 +162 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:09 +163 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:09 +164 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:09 +165 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:09 +166 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:09 +167 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:10 +168 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:10 +169 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:10 +170 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:10 +171 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:10 +172 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:10 +172 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_write_lockdown_live_test.dart: Direct REST INSERT/UPDATE/DELETE fail for anon and employee on all public tables
+  Skip: Set SUPABASE_URL, SUPABASE_ANON_KEY, TEST_EMPLOYEE_EMAIL, TEST_EMPLOYEE_PASSWORD to run live write-lockdown test.
+00:10 +172 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:11 +173 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:11 +174 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:11 +175 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:11 +176 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:11 +177 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:11 +178 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:11 +179 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:12 +180 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:12 +181 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:12 +182 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:12 +183 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:12 +184 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:12 +185 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:12 +186 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +187 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +188 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +189 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +190 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +191 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +192 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +193 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +194 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +195 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +196 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +197 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +198 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +199 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:13 +200 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:14 +201 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:14 +202 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service writes encrypted copies to both locations with a key-free manifest
+00:14 +203 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_foundation_test.dart: Phase 3 foundation: sync engine runOnce pushes then pulls every requested table
+00:14 +204 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:14 +205 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +206 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +207 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +208 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +209 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +210 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +211 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +212 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +213 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +214 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +215 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:15 +216 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:16 +217 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a chosen target directory replaces the managed locations
+00:16 +218 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_lock_and_pin_test.dart: Lock screen widget shows the reason and submits a PIN
+00:17 +219 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap deleting the key blob blocks opening an existing DB
+00:17 +220 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap deleting the key blob blocks opening an existing DB
+00:17 +221 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +222 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +223 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +224 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +225 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +226 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +227 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +228 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +229 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +230 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +231 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +232 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +233 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +234 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +235 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +236 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:18 +237 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:19 +238 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:20 +239 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service restore writes the decrypted database next to the target
+00:20 +240 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart: Foundation controller branch context employee rail hides owner-only and flag-gated sections
+00:20 +241 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart: Foundation controller branch context employee rail hides owner-only and flag-gated sections
+00:20 +242 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart: Foundation controller branch context employee rail hides owner-only and flag-gated sections
+00:20 +243 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart: Foundation controller branch context employee rail hides owner-only and flag-gated sections
+00:20 +244 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart: Foundation controller branch context employee rail hides owner-only and flag-gated sections
+00:21 +245 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +246 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +247 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +248 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +249 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +250 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +251 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +252 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +253 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +254 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +255 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +256 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +257 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:22 +258 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:26 +259 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:26 +260 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:26 +261 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:26 +262 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:26 +263 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service wrong passphrase does not overwrite the target
+00:26 +264 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:26 +265 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:26 +266 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:26 +267 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:26 +268 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:27 +269 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:27 +270 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:27 +271 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:27 +272 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:27 +273 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:27 +274 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:27 +275 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:27 +276 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:28 +277 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:28 +278 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:28 +279 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +280 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +281 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +282 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +283 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +284 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +285 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +286 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +287 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +288 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +289 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +290 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +291 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +292 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +293 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +294 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +295 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +296 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +297 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +298 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +299 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Backup service a non-SQLite payload is rejected after decryption
+00:29 +300 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: an existing customer credit is applied to the new invoice
+00:29 +301 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:30 +302 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:30 +303 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:30 +304 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:30 +305 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:30 +306 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:30 +307 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:30 +308 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:30 +309 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:30 +310 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:31 +311 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:31 +312 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:31 +313 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:31 +314 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +315 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +316 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +317 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +318 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +319 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +320 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +321 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +322 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +323 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +324 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +325 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +326 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:32 +327 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:33 +328 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:33 +329 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:33 +330 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:33 +331 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:33 +332 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:33 +333 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:33 +334 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore the chosen backup folder is remembered across controllers
+00:34 +335 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +336 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +337 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +338 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +339 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +340 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +341 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +342 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +343 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +344 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +345 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +346 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +347 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +348 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +349 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:35 +350 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:36 +351 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:36 +352 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:36 +353 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:36 +354 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:36 +355 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:36 +356 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:36 +357 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:38 +358 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:38 +359 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:38 +360 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:38 +361 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:38 +362 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:38 +363 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: Foundation controller backup/restore backup then restore latest updates the summary
+00:38 +364 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:38 +365 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:38 +366 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:38 +367 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:38 +368 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:38 +369 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:38 +370 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:38 +371 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +372 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +373 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +374 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +375 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +376 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +377 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +378 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +379 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +380 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +381 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +382 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +383 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:39 +384 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:40 +385 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:40 +386 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:40 +387 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:41 +388 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:41 +389 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_employees_test.dart: the local PIN is hashed, verified and cleared
+00:44 +390 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_employees_test.dart: the local PIN is hashed, verified and cleared
+00:44 +391 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:44 +392 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:44 +393 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:44 +394 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:44 +395 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:44 +396 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:44 +397 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:44 +398 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+00:45 +399 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_edge_test.dart: switching customers after selecting an invoice
+00:46 +400 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: a healthy database has no alerts
+00:46 +401 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: low and negative stock are reported
+00:46 +402 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: failed sync is critical and hides the pending info
+00:46 +403 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: a synced row with a stale error does not alert
+00:46 +404 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: a rejected row alerts for review
+00:46 +405 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:46 +406 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:46 +407 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:46 +408 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:46 +409 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:47 +410 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:47 +411 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:47 +412 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:47 +413 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:47 +414 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:48 +415 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:48 +416 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:48 +417 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:48 +418 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:48 +419 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:48 +420 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:48 +421 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +422 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +423 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +424 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +425 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +426 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +427 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +428 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +429 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +430 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +431 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:49 +432 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+00:51 +433 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_reports_test.dart: period report aggregates the range, debts and branches
+00:51 +434 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+00:51 +435 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+00:52 +436 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_report_export_test.dart: CSV export contains the metrics, tables and escaped cells
+00:53 +437 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_return_document_test.dart: the return document is complete and titled
+00:53 +438 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_return_document_test.dart: the return document is complete and titled
+00:53 +439 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_report_export_test.dart: PDF report data mirrors the metrics and renders
+00:53 +440 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: invoice settings falls back from the branch row to the branch-less row to defaults
+00:54 +441 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: invoice settings save upserts one row and queues a sync_invoice_settings event
+00:54 +442 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: invoice settings rejects an unsupported paper size without writing
+00:54 +443 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories add stores confidentiality and queues an upsert
+00:54 +444 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories toggle updates the row and queues the toggle action
+00:54 +445 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories rejects empty and duplicate names
+00:54 +446 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_progress_test.dart: fraction is clamped and indeterminate without a value
+00:54 +447 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories lists categories ordered by name
+00:54 +448 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_progress_test.dart: a page that applies nothing new stops instead of looping
+00:55 +449 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_progress_test.dart: a page that applies nothing new stops instead of looping
+00:55 +450 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_progress_test.dart: a page that applies nothing new stops instead of looping
+00:55 +451 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:55 +452 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:55 +453 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:55 +454 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:55 +455 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +456 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +457 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +458 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +459 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +460 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +461 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +462 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +463 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +464 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +465 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +466 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:56 +467 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:57 +468 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:57 +469 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:57 +470 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+00:57 +471 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: stock deltas resetPullState clears the cursors and the row seq markers
+00:57 +472 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page saving the invoice form writes the row and the outbox
+00:57 +473 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page saving the invoice form writes the row and the outbox
+00:58 +474 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: backup and restore the live encrypted database is backed up as a consistent plaintext snapshot
+00:59 +475 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: backup and restore the live encrypted database is backed up as a consistent plaintext snapshot
+01:00 +476 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: backup and restore the live encrypted database is backed up as a consistent plaintext snapshot
+01:03 +477 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: backup and restore restore re-encrypts with the local key into .restored
+WARNING (drift): It looks like you've created the database class Phase1Database multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$Phase1Database (package:shop_manager/data/local/phase1_db.g.dart:50069:39)
+#4      new Phase1Database (package:shop_manager/data/local/phase1_db.dart)
+#5      new Phase1Database.encryptedFile (package:shop_manager/data/local/phase1_db.dart:383:12)
+#6      main.<anonymous closure>.<anonymous closure> (file:///B:/WORK/PROGRAMMING/2026%20Work/MKD2%20App/test/wave0_fixes_test.dart:339:41)
+<asynchronous suspension>
+#7      Declarer.test.<anonymous closure>.<anonymous closure> (package:test_api/src/backend/declarer.dart:253:15)
+<asynchronous suspension>
+#8      Declarer.test.<anonymous closure> (package:test_api/src/backend/declarer.dart:250:11)
+<asynchronous suspension>
+#9      Invoker._waitForOutstandingCallbacks.<anonymous closure> (package:test_api/src/backend/invoker.dart:318:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+WARNING (drift): It looks like you've created the database class Phase1Database multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$Phase1Database (package:shop_manager/data/local/phase1_db.g.dart:50069:39)
+#4      new Phase1Database (package:shop_manager/data/local/phase1_db.dart)
+#5      new Phase1Database.encryptedFile (package:shop_manager/data/local/phase1_db.dart:383:12)
+#6      main.<anonymous closure>.<anonymous closure> (file:///B:/WORK/PROGRAMMING/2026%20Work/MKD2%20App/test/wave0_fixes_test.dart:347:39)
+<asynchronous suspension>
+#7      Declarer.test.<anonymous closure>.<anonymous closure> (package:test_api/src/backend/declarer.dart:253:15)
+<asynchronous suspension>
+#8      Declarer.test.<anonymous closure> (package:test_api/src/backend/declarer.dart:250:11)
+<asynchronous suspension>
+#9      Invoker._waitForOutstandingCallbacks.<anonymous closure> (package:test_api/src/backend/invoker.dart:318:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+01:08 +478 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: backup and restore the bootstrap applies .restored on the next open and keeps a rollback copy
+01:13 +479 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: document and shift ids an implicitly opened POS shift is queued with its local id
+01:13 +480 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: refunds and balances a return refunds the net value and reduces the customer balance
+01:13 +481 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: refunds and balances a second return never refunds more than the settled remainder
+01:13 +482 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: refunds and balances cancelling a sale refunds its cash only and restores consumed credit
+01:13 +483 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: refunds and balances a payment reduces the balance by the whole amount paid
+01:14 +484 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: offline restart the profile cache round-trips and never clears a local PIN
+01:15 +485 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: offline restart restore falls back to the cached profile when offline
+01:15 +486 ~2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: Wave 0: offline restart restore loads the server profile when it is reachable
+01:16 +487 ~2: All tests passed!

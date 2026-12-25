@@ -44,7 +44,7 @@ class SupabaseSyncTransport implements SyncTransport {
           errorCode: status,
         );
       }
-      final seq = map['sync_seq'];
+      final seq = map['stock_sync_seq'] ?? map['sync_seq'];
       return PushResult.committed(
         committedServerSyncSeq:
             seq is int ? seq : int.tryParse('${seq ?? ''}'),

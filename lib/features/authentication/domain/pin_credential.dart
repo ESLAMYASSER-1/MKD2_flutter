@@ -88,12 +88,19 @@ class PinCredential {
     final parts = encoded.split(r'$');
     if (parts.length != 4 || parts[0] != algorithm) return null;
     final iterations = int.tryParse(parts[1]);
-    if (iterations == null || iterations <= 0) return null;
+    if (iterations == null || iterations < 1000 || iterations > 1000000) {
+      return null;
+    }
     try {
+      final salt = base64Decode(parts[2]);
+      final hash = base64Decode(parts[3]);
+      if (salt.length != saltLengthBytes || hash.length != hashLengthBytes) {
+        return null;
+      }
       return PinCredential(
         iterations: iterations,
-        salt: base64Decode(parts[2]),
-        hash: base64Decode(parts[3]),
+        salt: salt,
+        hash: hash,
       );
     } catch (_) {
       return null;

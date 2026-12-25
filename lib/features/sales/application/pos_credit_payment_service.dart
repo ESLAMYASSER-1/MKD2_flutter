@@ -98,7 +98,7 @@ class PosCreditPaymentService {
     final customerInvoices = await (db.select(db.localSalesInvoices)
           ..where((t) =>
               t.customerId.equals(request.customerId) &
-              t.status.equals('posted'))
+              t.status.isIn(const ['posted', 'delivered', 'partially_delivered']))
           ..orderBy([(t) => OrderingTerm.asc(t.clientCreatedAt)]))
         .get();
 

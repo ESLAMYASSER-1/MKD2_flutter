@@ -247,12 +247,12 @@ void main() {
       await db.into(db.localSecurityStates).insert(
             LocalSecurityStatesCompanion.insert(
               workstationCode: const Value('WS-01'),
-              localSchemaVersion: const Value(4),
+              localSchemaVersion: const Value(5),
             ),
           );
 
       final about = await service.about();
-      expect(about.schemaVersion, 4);
+      expect(about.schemaVersion, 5);
       expect(about.workstationCode, 'WS-01');
     });
   });

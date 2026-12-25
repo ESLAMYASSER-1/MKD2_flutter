@@ -4910,7 +4910,7 @@ class $LocalSecurityStatesTable extends LocalSecurityStates
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultValue: const Constant(4),
+    defaultValue: const Constant(5),
   );
   static const VerificationMeta _lastBackupAtMeta = const VerificationMeta(
     'lastBackupAt',
@@ -5793,6 +5793,330 @@ class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
           ..write('lastSyncSeq: $lastSyncSeq, ')
           ..write('lastSyncedAt: $lastSyncedAt, ')
           ..write('lastDailyCountAuditAt: $lastDailyCountAuditAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalSyncIdMapTable extends LocalSyncIdMap
+    with TableInfo<$LocalSyncIdMapTable, LocalSyncIdMapData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalSyncIdMapTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _entityTypeMeta = const VerificationMeta(
+    'entityType',
+  );
+  @override
+  late final GeneratedColumn<String> entityType = GeneratedColumn<String>(
+    'entity_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<String> serverId = GeneratedColumn<String>(
+    'server_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _localIdMeta = const VerificationMeta(
+    'localId',
+  );
+  @override
+  late final GeneratedColumn<String> localId = GeneratedColumn<String>(
+    'local_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    entityType,
+    serverId,
+    localId,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_sync_id_map';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalSyncIdMapData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('entity_type')) {
+      context.handle(
+        _entityTypeMeta,
+        entityType.isAcceptableOrUnknown(data['entity_type']!, _entityTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityTypeMeta);
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_serverIdMeta);
+    }
+    if (data.containsKey('local_id')) {
+      context.handle(
+        _localIdMeta,
+        localId.isAcceptableOrUnknown(data['local_id']!, _localIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_localIdMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {entityType, serverId};
+  @override
+  LocalSyncIdMapData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalSyncIdMapData(
+      entityType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_type'],
+      )!,
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_id'],
+      )!,
+      localId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_id'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $LocalSyncIdMapTable createAlias(String alias) {
+    return $LocalSyncIdMapTable(attachedDatabase, alias);
+  }
+}
+
+class LocalSyncIdMapData extends DataClass
+    implements Insertable<LocalSyncIdMapData> {
+  final String entityType;
+  final String serverId;
+  final String localId;
+  final DateTime? updatedAt;
+  const LocalSyncIdMapData({
+    required this.entityType,
+    required this.serverId,
+    required this.localId,
+    this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['entity_type'] = Variable<String>(entityType);
+    map['server_id'] = Variable<String>(serverId);
+    map['local_id'] = Variable<String>(localId);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    return map;
+  }
+
+  LocalSyncIdMapCompanion toCompanion(bool nullToAbsent) {
+    return LocalSyncIdMapCompanion(
+      entityType: Value(entityType),
+      serverId: Value(serverId),
+      localId: Value(localId),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+    );
+  }
+
+  factory LocalSyncIdMapData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalSyncIdMapData(
+      entityType: serializer.fromJson<String>(json['entityType']),
+      serverId: serializer.fromJson<String>(json['serverId']),
+      localId: serializer.fromJson<String>(json['localId']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'entityType': serializer.toJson<String>(entityType),
+      'serverId': serializer.toJson<String>(serverId),
+      'localId': serializer.toJson<String>(localId),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+    };
+  }
+
+  LocalSyncIdMapData copyWith({
+    String? entityType,
+    String? serverId,
+    String? localId,
+    Value<DateTime?> updatedAt = const Value.absent(),
+  }) => LocalSyncIdMapData(
+    entityType: entityType ?? this.entityType,
+    serverId: serverId ?? this.serverId,
+    localId: localId ?? this.localId,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+  );
+  LocalSyncIdMapData copyWithCompanion(LocalSyncIdMapCompanion data) {
+    return LocalSyncIdMapData(
+      entityType: data.entityType.present
+          ? data.entityType.value
+          : this.entityType,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      localId: data.localId.present ? data.localId.value : this.localId,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalSyncIdMapData(')
+          ..write('entityType: $entityType, ')
+          ..write('serverId: $serverId, ')
+          ..write('localId: $localId, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(entityType, serverId, localId, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalSyncIdMapData &&
+          other.entityType == this.entityType &&
+          other.serverId == this.serverId &&
+          other.localId == this.localId &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LocalSyncIdMapCompanion extends UpdateCompanion<LocalSyncIdMapData> {
+  final Value<String> entityType;
+  final Value<String> serverId;
+  final Value<String> localId;
+  final Value<DateTime?> updatedAt;
+  final Value<int> rowid;
+  const LocalSyncIdMapCompanion({
+    this.entityType = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.localId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalSyncIdMapCompanion.insert({
+    required String entityType,
+    required String serverId,
+    required String localId,
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : entityType = Value(entityType),
+       serverId = Value(serverId),
+       localId = Value(localId);
+  static Insertable<LocalSyncIdMapData> custom({
+    Expression<String>? entityType,
+    Expression<String>? serverId,
+    Expression<String>? localId,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (entityType != null) 'entity_type': entityType,
+      if (serverId != null) 'server_id': serverId,
+      if (localId != null) 'local_id': localId,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalSyncIdMapCompanion copyWith({
+    Value<String>? entityType,
+    Value<String>? serverId,
+    Value<String>? localId,
+    Value<DateTime?>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalSyncIdMapCompanion(
+      entityType: entityType ?? this.entityType,
+      serverId: serverId ?? this.serverId,
+      localId: localId ?? this.localId,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (entityType.present) {
+      map['entity_type'] = Variable<String>(entityType.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<String>(serverId.value);
+    }
+    if (localId.present) {
+      map['local_id'] = Variable<String>(localId.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalSyncIdMapCompanion(')
+          ..write('entityType: $entityType, ')
+          ..write('serverId: $serverId, ')
+          ..write('localId: $localId, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -45750,6 +46074,18 @@ class $LocalJournalLinesTable extends LocalJournalLines
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _syncSeqMeta = const VerificationMeta(
+    'syncSeq',
+  );
+  @override
+  late final GeneratedColumn<int> syncSeq = GeneratedColumn<int>(
+    'sync_seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -45759,6 +46095,7 @@ class $LocalJournalLinesTable extends LocalJournalLines
     creditPiasters,
     partyType,
     partyId,
+    syncSeq,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -45826,6 +46163,12 @@ class $LocalJournalLinesTable extends LocalJournalLines
         partyId.isAcceptableOrUnknown(data['party_id']!, _partyIdMeta),
       );
     }
+    if (data.containsKey('sync_seq')) {
+      context.handle(
+        _syncSeqMeta,
+        syncSeq.isAcceptableOrUnknown(data['sync_seq']!, _syncSeqMeta),
+      );
+    }
     return context;
   }
 
@@ -45863,6 +46206,10 @@ class $LocalJournalLinesTable extends LocalJournalLines
         DriftSqlType.string,
         data['${effectivePrefix}party_id'],
       ),
+      syncSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sync_seq'],
+      )!,
     );
   }
 
@@ -45881,6 +46228,7 @@ class LocalJournalLine extends DataClass
   final int creditPiasters;
   final String? partyType;
   final String? partyId;
+  final int syncSeq;
   const LocalJournalLine({
     required this.id,
     required this.entryId,
@@ -45889,6 +46237,7 @@ class LocalJournalLine extends DataClass
     required this.creditPiasters,
     this.partyType,
     this.partyId,
+    required this.syncSeq,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -45904,6 +46253,7 @@ class LocalJournalLine extends DataClass
     if (!nullToAbsent || partyId != null) {
       map['party_id'] = Variable<String>(partyId);
     }
+    map['sync_seq'] = Variable<int>(syncSeq);
     return map;
   }
 
@@ -45920,6 +46270,7 @@ class LocalJournalLine extends DataClass
       partyId: partyId == null && nullToAbsent
           ? const Value.absent()
           : Value(partyId),
+      syncSeq: Value(syncSeq),
     );
   }
 
@@ -45936,6 +46287,7 @@ class LocalJournalLine extends DataClass
       creditPiasters: serializer.fromJson<int>(json['creditPiasters']),
       partyType: serializer.fromJson<String?>(json['partyType']),
       partyId: serializer.fromJson<String?>(json['partyId']),
+      syncSeq: serializer.fromJson<int>(json['syncSeq']),
     );
   }
   @override
@@ -45949,6 +46301,7 @@ class LocalJournalLine extends DataClass
       'creditPiasters': serializer.toJson<int>(creditPiasters),
       'partyType': serializer.toJson<String?>(partyType),
       'partyId': serializer.toJson<String?>(partyId),
+      'syncSeq': serializer.toJson<int>(syncSeq),
     };
   }
 
@@ -45960,6 +46313,7 @@ class LocalJournalLine extends DataClass
     int? creditPiasters,
     Value<String?> partyType = const Value.absent(),
     Value<String?> partyId = const Value.absent(),
+    int? syncSeq,
   }) => LocalJournalLine(
     id: id ?? this.id,
     entryId: entryId ?? this.entryId,
@@ -45968,6 +46322,7 @@ class LocalJournalLine extends DataClass
     creditPiasters: creditPiasters ?? this.creditPiasters,
     partyType: partyType.present ? partyType.value : this.partyType,
     partyId: partyId.present ? partyId.value : this.partyId,
+    syncSeq: syncSeq ?? this.syncSeq,
   );
   LocalJournalLine copyWithCompanion(LocalJournalLinesCompanion data) {
     return LocalJournalLine(
@@ -45984,6 +46339,7 @@ class LocalJournalLine extends DataClass
           : this.creditPiasters,
       partyType: data.partyType.present ? data.partyType.value : this.partyType,
       partyId: data.partyId.present ? data.partyId.value : this.partyId,
+      syncSeq: data.syncSeq.present ? data.syncSeq.value : this.syncSeq,
     );
   }
 
@@ -45996,7 +46352,8 @@ class LocalJournalLine extends DataClass
           ..write('debitPiasters: $debitPiasters, ')
           ..write('creditPiasters: $creditPiasters, ')
           ..write('partyType: $partyType, ')
-          ..write('partyId: $partyId')
+          ..write('partyId: $partyId, ')
+          ..write('syncSeq: $syncSeq')
           ..write(')'))
         .toString();
   }
@@ -46010,6 +46367,7 @@ class LocalJournalLine extends DataClass
     creditPiasters,
     partyType,
     partyId,
+    syncSeq,
   );
   @override
   bool operator ==(Object other) =>
@@ -46021,7 +46379,8 @@ class LocalJournalLine extends DataClass
           other.debitPiasters == this.debitPiasters &&
           other.creditPiasters == this.creditPiasters &&
           other.partyType == this.partyType &&
-          other.partyId == this.partyId);
+          other.partyId == this.partyId &&
+          other.syncSeq == this.syncSeq);
 }
 
 class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
@@ -46032,6 +46391,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
   final Value<int> creditPiasters;
   final Value<String?> partyType;
   final Value<String?> partyId;
+  final Value<int> syncSeq;
   final Value<int> rowid;
   const LocalJournalLinesCompanion({
     this.id = const Value.absent(),
@@ -46041,6 +46401,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
     this.creditPiasters = const Value.absent(),
     this.partyType = const Value.absent(),
     this.partyId = const Value.absent(),
+    this.syncSeq = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalJournalLinesCompanion.insert({
@@ -46051,6 +46412,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
     this.creditPiasters = const Value.absent(),
     this.partyType = const Value.absent(),
     this.partyId = const Value.absent(),
+    this.syncSeq = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        entryId = Value(entryId),
@@ -46063,6 +46425,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
     Expression<int>? creditPiasters,
     Expression<String>? partyType,
     Expression<String>? partyId,
+    Expression<int>? syncSeq,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -46073,6 +46436,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
       if (creditPiasters != null) 'credit_piasters': creditPiasters,
       if (partyType != null) 'party_type': partyType,
       if (partyId != null) 'party_id': partyId,
+      if (syncSeq != null) 'sync_seq': syncSeq,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -46085,6 +46449,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
     Value<int>? creditPiasters,
     Value<String?>? partyType,
     Value<String?>? partyId,
+    Value<int>? syncSeq,
     Value<int>? rowid,
   }) {
     return LocalJournalLinesCompanion(
@@ -46095,6 +46460,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
       creditPiasters: creditPiasters ?? this.creditPiasters,
       partyType: partyType ?? this.partyType,
       partyId: partyId ?? this.partyId,
+      syncSeq: syncSeq ?? this.syncSeq,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -46123,6 +46489,9 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
     if (partyId.present) {
       map['party_id'] = Variable<String>(partyId.value);
     }
+    if (syncSeq.present) {
+      map['sync_seq'] = Variable<int>(syncSeq.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -46139,6 +46508,7 @@ class LocalJournalLinesCompanion extends UpdateCompanion<LocalJournalLine> {
           ..write('creditPiasters: $creditPiasters, ')
           ..write('partyType: $partyType, ')
           ..write('partyId: $partyId, ')
+          ..write('syncSeq: $syncSeq, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -49709,6 +50079,7 @@ abstract class _$Phase1Database extends GeneratedDatabase {
   late final $LocalSecurityStatesTable localSecurityStates =
       $LocalSecurityStatesTable(this);
   late final $SyncCursorsTable syncCursors = $SyncCursorsTable(this);
+  late final $LocalSyncIdMapTable localSyncIdMap = $LocalSyncIdMapTable(this);
   late final $LocalStockDeltasTable localStockDeltas = $LocalStockDeltasTable(
     this,
   );
@@ -49852,6 +50223,7 @@ abstract class _$Phase1Database extends GeneratedDatabase {
     syncOutbox,
     localSecurityStates,
     syncCursors,
+    localSyncIdMap,
     localStockDeltas,
     localBranches,
     localWorkstationCounters,
@@ -52910,6 +53282,208 @@ typedef $$SyncCursorsTableProcessedTableManager =
         BaseReferences<_$Phase1Database, $SyncCursorsTable, SyncCursor>,
       ),
       SyncCursor,
+      PrefetchHooks Function()
+    >;
+typedef $$LocalSyncIdMapTableCreateCompanionBuilder =
+    LocalSyncIdMapCompanion Function({
+      required String entityType,
+      required String serverId,
+      required String localId,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalSyncIdMapTableUpdateCompanionBuilder =
+    LocalSyncIdMapCompanion Function({
+      Value<String> entityType,
+      Value<String> serverId,
+      Value<String> localId,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalSyncIdMapTableFilterComposer
+    extends Composer<_$Phase1Database, $LocalSyncIdMapTable> {
+  $$LocalSyncIdMapTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localId => $composableBuilder(
+    column: $table.localId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalSyncIdMapTableOrderingComposer
+    extends Composer<_$Phase1Database, $LocalSyncIdMapTable> {
+  $$LocalSyncIdMapTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localId => $composableBuilder(
+    column: $table.localId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalSyncIdMapTableAnnotationComposer
+    extends Composer<_$Phase1Database, $LocalSyncIdMapTable> {
+  $$LocalSyncIdMapTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get localId =>
+      $composableBuilder(column: $table.localId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LocalSyncIdMapTableTableManager
+    extends
+        RootTableManager<
+          _$Phase1Database,
+          $LocalSyncIdMapTable,
+          LocalSyncIdMapData,
+          $$LocalSyncIdMapTableFilterComposer,
+          $$LocalSyncIdMapTableOrderingComposer,
+          $$LocalSyncIdMapTableAnnotationComposer,
+          $$LocalSyncIdMapTableCreateCompanionBuilder,
+          $$LocalSyncIdMapTableUpdateCompanionBuilder,
+          (
+            LocalSyncIdMapData,
+            BaseReferences<
+              _$Phase1Database,
+              $LocalSyncIdMapTable,
+              LocalSyncIdMapData
+            >,
+          ),
+          LocalSyncIdMapData,
+          PrefetchHooks Function()
+        > {
+  $$LocalSyncIdMapTableTableManager(
+    _$Phase1Database db,
+    $LocalSyncIdMapTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalSyncIdMapTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalSyncIdMapTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalSyncIdMapTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> entityType = const Value.absent(),
+                Value<String> serverId = const Value.absent(),
+                Value<String> localId = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalSyncIdMapCompanion(
+                entityType: entityType,
+                serverId: serverId,
+                localId: localId,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String entityType,
+                required String serverId,
+                required String localId,
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalSyncIdMapCompanion.insert(
+                entityType: entityType,
+                serverId: serverId,
+                localId: localId,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalSyncIdMapTable, LocalSyncIdMapData>(table),
+                  BaseReferences<
+                    _$Phase1Database,
+                    $LocalSyncIdMapTable,
+                    LocalSyncIdMapData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalSyncIdMapTableProcessedTableManager =
+    ProcessedTableManager<
+      _$Phase1Database,
+      $LocalSyncIdMapTable,
+      LocalSyncIdMapData,
+      $$LocalSyncIdMapTableFilterComposer,
+      $$LocalSyncIdMapTableOrderingComposer,
+      $$LocalSyncIdMapTableAnnotationComposer,
+      $$LocalSyncIdMapTableCreateCompanionBuilder,
+      $$LocalSyncIdMapTableUpdateCompanionBuilder,
+      (
+        LocalSyncIdMapData,
+        BaseReferences<
+          _$Phase1Database,
+          $LocalSyncIdMapTable,
+          LocalSyncIdMapData
+        >,
+      ),
+      LocalSyncIdMapData,
       PrefetchHooks Function()
     >;
 typedef $$LocalStockDeltasTableCreateCompanionBuilder =
@@ -73255,6 +73829,7 @@ typedef $$LocalJournalLinesTableCreateCompanionBuilder =
       Value<int> creditPiasters,
       Value<String?> partyType,
       Value<String?> partyId,
+      Value<int> syncSeq,
       Value<int> rowid,
     });
 typedef $$LocalJournalLinesTableUpdateCompanionBuilder =
@@ -73266,6 +73841,7 @@ typedef $$LocalJournalLinesTableUpdateCompanionBuilder =
       Value<int> creditPiasters,
       Value<String?> partyType,
       Value<String?> partyId,
+      Value<int> syncSeq,
       Value<int> rowid,
     });
 
@@ -73310,6 +73886,11 @@ class $$LocalJournalLinesTableFilterComposer
 
   ColumnFilters<String> get partyId => $composableBuilder(
     column: $table.partyId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get syncSeq => $composableBuilder(
+    column: $table.syncSeq,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -73357,6 +73938,11 @@ class $$LocalJournalLinesTableOrderingComposer
     column: $table.partyId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get syncSeq => $composableBuilder(
+    column: $table.syncSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LocalJournalLinesTableAnnotationComposer
@@ -73394,6 +73980,9 @@ class $$LocalJournalLinesTableAnnotationComposer
 
   GeneratedColumn<String> get partyId =>
       $composableBuilder(column: $table.partyId, builder: (column) => column);
+
+  GeneratedColumn<int> get syncSeq =>
+      $composableBuilder(column: $table.syncSeq, builder: (column) => column);
 }
 
 class $$LocalJournalLinesTableTableManager
@@ -73443,6 +74032,7 @@ class $$LocalJournalLinesTableTableManager
                 Value<int> creditPiasters = const Value.absent(),
                 Value<String?> partyType = const Value.absent(),
                 Value<String?> partyId = const Value.absent(),
+                Value<int> syncSeq = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalJournalLinesCompanion(
                 id: id,
@@ -73452,6 +74042,7 @@ class $$LocalJournalLinesTableTableManager
                 creditPiasters: creditPiasters,
                 partyType: partyType,
                 partyId: partyId,
+                syncSeq: syncSeq,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -73463,6 +74054,7 @@ class $$LocalJournalLinesTableTableManager
                 Value<int> creditPiasters = const Value.absent(),
                 Value<String?> partyType = const Value.absent(),
                 Value<String?> partyId = const Value.absent(),
+                Value<int> syncSeq = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalJournalLinesCompanion.insert(
                 id: id,
@@ -73472,6 +74064,7 @@ class $$LocalJournalLinesTableTableManager
                 creditPiasters: creditPiasters,
                 partyType: partyType,
                 partyId: partyId,
+                syncSeq: syncSeq,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -75321,6 +75914,8 @@ class $Phase1DatabaseManager {
       $$LocalSecurityStatesTableTableManager(_db, _db.localSecurityStates);
   $$SyncCursorsTableTableManager get syncCursors =>
       $$SyncCursorsTableTableManager(_db, _db.syncCursors);
+  $$LocalSyncIdMapTableTableManager get localSyncIdMap =>
+      $$LocalSyncIdMapTableTableManager(_db, _db.localSyncIdMap);
   $$LocalStockDeltasTableTableManager get localStockDeltas =>
       $$LocalStockDeltasTableTableManager(_db, _db.localStockDeltas);
   $$LocalBranchesTableTableManager get localBranches =>

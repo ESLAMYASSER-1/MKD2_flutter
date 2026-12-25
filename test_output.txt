@@ -1,0 +1,545 @@
+00:00 +0: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart
+00:00 +0: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart: saves, reads and clears the data location pointer
+00:00 +1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart: a corrupt pointer is ignored instead of crashing
+00:00 +2: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/app_data_location_test.dart: the pointer wins over the default folder
+00:00 +3: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: explains each stored balance from documents and payments
+00:01 +4: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: returns ignore invoices settled by returns
+00:01 +5: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: settling a difference posts an opening balance and clears it
+00:02 +6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/balance_review_test.dart: settling a difference posts an opening balance and clears it
+00:03 +7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/parties_ledger_test.dart: the plumbers screen lists plumbers and their payouts
+00:03 +8: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/parties_ledger_test.dart: the plumbers screen lists plumbers and their payouts
+00:03 +9: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase1_encrypted_db_test.dart: Encrypted Drift DB (sqlite3mc) works on Windows, rejects wrong key, searches 5000 items < 1s, and records offline sale atomically
+00:03 +10: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase1_encrypted_db_test.dart: Encrypted Drift DB (sqlite3mc) works on Windows, rejects wrong key, searches 5000 items < 1s, and records offline sale atomically
+00:04 +11: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase1_encrypted_db_test.dart: Encrypted Drift DB (sqlite3mc) works on Windows, rejects wrong key, searches 5000 items < 1s, and records offline sale atomically
+00:09 +11: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase1_supabase_sync_test.dart: Supabase Auth, RLS isolation, 2-client sync, and idempotent retry
+  Skip: Skipped: set SUPABASE_URL, SUPABASE_ANON_KEY, TEST_OWNER_EMAIL/PASSWORD, TEST_EMPLOYEE_EMAIL/PASSWORD to run live Supabase sync test.
+00:09 +11 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase1_encrypted_db_test.dart: Encrypted Drift DB (sqlite3mc) works on Windows, rejects wrong key, searches 5000 items < 1s, and records offline sale atomically
+00:11 +12 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 1. Cross-branch sale uses exact source WAC for COGS and never alters invoicing WAC
+00:11 +13 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 2a. Sales return when plumber installed: supports customer deduction or store-absorbed 6105 with mandatory reason
+00:11 +14 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 2b. Sales return when plumber did NOT install after payout: reverses commission into negative balance & reduces end installments first
+00:11 +15 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 3. Delivery fee on return: refunded and pending hold (2204) reversed only when delivery is still pending
+00:11 +16 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_accounting_rules_test.dart: 4. Purchase return recalculates WAC normally and posts zero-qty or negative residual to 5102
+00:11 +17 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_archive_size_test.dart: Archiving DELETE does not shrink reported SQLite size until VACUUM
+00:11 +18 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_archive_size_test.dart: Archiving DELETE does not shrink reported SQLite size until VACUUM
+00:11 +19 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_archive_size_test.dart: Archiving DELETE does not shrink reported SQLite size until VACUUM
+SQLite archive size measurement (bytes): before=5230592 afterDelete=5230592 afterVacuum=98304 (page_count x page_size: 1277 x 4096 = 5230592 -> 1277 x 4096 = 5230592 -> 24 x 4096 = 98304)
+00:11 +20 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 3 & 4: Reversals mirror posted expenses, payouts, transfers, purchases, and returns cleanly
+00:11 +21 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 5: Restore recreates auth accounts from user_profiles.email preserving UUIDs and allowing real login
+00:11 +22 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 6: Owner pulls all server years while Employee pulls only last 2 years of sales docs
+00:11 +23 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 7: Sync pull updates server_quantity without overwriting unsynced local outbox deltas
+00:11 +24 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Blocker 8: InvoiceSettingsConfig supports all paper sizes, custom mm, orientation, margins, font, numbering, and toggles
+00:11 +25 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 9: Sales return recalculates receiving branch WAC at original sale cost
+00:11 +26 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 10: Deposit cancellation after partial delivery handles both Refund Case and Debt Case accurately
+00:11 +27 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Round 4 #4: Physical Set is one stocked item; disassembly splits Set WAC across components and blocks invalid conversions
+00:11 +28 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 12: Purchase discount allocates proportionally before WAC & purchase return blocks returning > stock
+00:11 +29 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 13: InstallmentScheduleEntry supports opening installments without an invoice and enforces XOR
+00:11 +30 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Item 14 & 15: Conflicting cash return posts to 1109 suspense; deactivated user offline action is accepted & flagged
+00:11 +31 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_blockers_and_rules_test.dart: Security 17: Confidential salary expenses and owner withdrawals are hidden from employee sync
+00:11 +32 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #2: Archive carry-forward carries balance sheet only, rolls P&L to 3301, and keeps retained-year P&L reports identical
+00:12 +33 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #3: Write RPCs acquire global advisory lock BEFORE row locks to eliminate AB-BA deadlocks
+00:12 +34 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #4: Employee pull includes all open invoices, deposits, and installments regardless of age
+00:12 +35 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #5: EffectiveLocalStock keeps delta until pull confirms committedServerSyncSeq and retains rejected/held physical moves
+00:12 +36 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #6: Deposit cancellation when store bears 6105 does NOT deduct commission from customer refund
+00:12 +37 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #7: Purchase return blocks against (quantity - reserved_qty)
+00:12 +38 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #8: InvoiceSettingsConfig includes showColor/showSize, locks required totals, and prevents duplicate null-branch rows
+00:12 +39 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #9: Reversals supported for owner_withdrawals, inventory_adjustments, and deliveries
+00:12 +40 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #10: Employee PC stores opening installments cleanly with zero local opening_balances FK rows
+00:12 +41 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #11: Employee shift close sees opaque Owner cash-out total only & post-close arrival recalculates and alerts Owner
+00:12 +42 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_fixes_test.dart: Round 3 #12: Clock that was wrongly ahead online and then corrected resets cleanly via server time
+00:12 +43 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #1: own sync_seq on child/join tables reaches second PC user deactivation, permission flag change, Set component edit, and partial line delivery all pull incrementally
+00:12 +44 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #2: permissions, payouts, and Daily Owner report flags employees may create customers/plumbers but only owner edits protected fields
+00:12 +45 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #2: permissions, payouts, and Daily Owner report flags plumber/driver payouts require owner or explicit can_payout (default off)
+00:12 +46 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #2: permissions, payouts, and Daily Owner report flags daily owner report lists commissions above configurable threshold and all manual price overrides without costs
+00:12 +47 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #3: cancelled_qty in reservation invariant & daily audit reserved_qty = SUM(quantity - delivered_qty - cancelled_qty) over open deposit lines
+00:12 +48 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #3: cancelled_qty in reservation invariant & daily audit deposit cancellation writes cancelled_qty and releases reserved quantity
+00:12 +49 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #4 & #5: archive FK migration and write lockdown SQL archive FK migration fixes composite PK mismatch, removes circular reference, and revokes direct writes
+00:12 +50 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:12 +51 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:12 +52 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:12 +53 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:12 +54 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:12 +55 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: All four Phase 2 docs carry the Round-4 client notes header
+00:12 +56 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #8: goods_delivery vs transport_status, 2203 rule, warranty start immediate standard sale with driver starts warranty on sale date; standalone deposit delivery reversal remains separate
+00:12 +57 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #1: price changes, price_history, delivery-time repricing, discount % carry and cancellation examples
+00:12 +58 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #9: local_stock_deltas table shape & Part 2/Part 4 consistency effective qty/reserved use only unconfirmed local_stock_deltas rows
+00:12 +59 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #2: services table replaces plumber/delivery header fields; totals and shift-close split
+00:12 +60 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #10: archived-year P&L snapshot vs retained 2022 chain archived-year report reads carried_forward_snapshot and is unaffected by later live 2022 changes
+00:12 +61 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #10: archived-year P&L snapshot vs retained 2022 chain archived-year report reads carried_forward_snapshot and is unaffected by later live 2022 changes
+00:12 +62 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #10: archived-year P&L snapshot vs retained 2022 chain archived-year report reads carried_forward_snapshot and is unaffected by later live 2022 changes
+00:12 +63 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #5: owner price button (owner signed-in PC only, offline this-invoice option)
+00:12 +64 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #11: chain-root deletion markers & cascade purge one root marker purges whole local chain and blocks cascaded re-upload
+00:12 +65 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #6: company/supplier lists and default_supplier_id
+00:12 +66 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items payments with no invoice follow 2-year cutoff or customer balance/open invoice pull rule
+00:12 +67 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #7: quotations discount, services, walk-in, contractor price, 14-day validity, conversion
+00:12 +68 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items Owner voiding rejected dependency voids held dependents transitively and retains physical deltas
+00:12 +69 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #8: F4 owner profit panel
+00:12 +70 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items Owner cash-out attaches to branch open shift or is blocked with open a shift first
+00:12 +71 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items Owner cash-out attaches to branch open shift or is blocked with open a shift first
+00:12 +72 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #10: payment allocation oldest-first (customer + supplier), credit ┘ä┘ç, idempotent/reversible
+00:12 +73 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #10: payment allocation oldest-first (customer + supplier), credit ┘ä┘ç, idempotent/reversible
+00:12 +74 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items fixed commission stored in integer piasters; percentage in basis points
+00:12 +75 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #11: collection receipt fields, unique receipt_number, same print path, reprint mark
+00:12 +76 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 #11: collection receipt fields, unique receipt_number, same print path, reprint mark
+00:12 +77 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items design docs contain applied note, single 3.3 section, and credit_limit_exceeded naming
+00:12 +78 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items design docs contain applied note, single 3.3 section, and credit_limit_exceeded naming
+00:12 +79 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round3_items_test.dart: Round 3 #12: small items design docs contain applied note, single 3.3 section, and credit_limit_exceeded naming
+00:12 +80 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 migration & SQL review test files migration drops legacy header fields after backfill and adds Round-4 columns
+00:12 +81 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 migration & SQL review test files migration is marked local-only (not pushed to cloud)
+00:12 +82 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_docs_and_migration_test.dart: Round 4 migration & SQL review test files SQL review test covers new tables, RLS, sync_seq triggers, lockdown
+00:13 +83 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation worked numbers: A net 1000, B net 500, invoice discount 150 -> A 100, B 50
+00:13 +84 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation set line with both line and invoice discount: net 8400, invoice discount 420 -> allocated 420, refundable 7980
+00:13 +85 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation odd-piaster rounding: nets 100/101/102, discount 100 -> 33/33/34 sum 100
+00:13 +86 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: invoice discount allocation rejects discount larger than net subtotal
+00:13 +87 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: return refund proration line refundable 900, sold 2: return 1 -> 450, next 1 -> 450, sum 900
+00:13 +88 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: return refund proration line refundable 901, sold 2: return 1 -> 450, next 1 -> 451, sum 901
+00:13 +89 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #9: return refund proration several partial returns summing exactly to line net
+00:13 +90 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation worked example: set cost 4200, component prices 3000/2500/1500 -> costs 1800/1500/900
+00:13 +91 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation block rules: missing recipe, blocked set stock, allowed
+00:13 +92 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation assembly blocked when a recipe component is short
+00:13 +93 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #4: set disassembly cost allocation POS shortage hint: available 3, requested 5 -> "Available 3, a set can be disassembled"
+00:13 +94 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #3: overdue installments & customer balance display overdue = due before today (protected clock) and status pending/partial
+00:13 +95 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #3: overdue installments & customer balance display customer balance display direction label
+00:13 +96 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Invoice settings print toggles (Round 4 #3/#9) show_discount defaults on for A4 and off for thermal58
+00:13 +97 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:13 +98 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:13 +99 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:13 +100 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:13 +101 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:13 +102 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: All four Phase 2 docs carry the Round 5 C1-C17 header
+00:13 +103 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first employee picks a specific invoice: settled first, then oldest-first
+00:13 +104 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C1: Example C corrected with 6105 before 2201 clearing and 2201 = 0 in A/B/C
+00:13 +105 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first same customer paying at both branches concurrently (commit-serialized) -> no double allocation
+00:13 +106 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C2: owner_reimbursement excluded from employee cashbox RLS/local sync; opaque owner cash-out
+00:13 +107 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first retries: replaying the same payment outbox payload never duplicates allocations
+00:13 +108 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C3/D8: DPAPI blob removed from Drift local_security_state; stored in protected file outside encrypted DB
+00:13 +109 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #10: customer payment allocation oldest-first supplier payments use the same oldest-first rule and advances net against later purchases
+00:13 +110 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C4: child tables audited for parent scope; employee B1 reads B2 invoice services
+00:13 +111 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #11: collection receipt unique workstation-prefixed receipt number
+00:13 +112 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C5: sales_invoice_adjustments table
+00:13 +113 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #11: collection receipt receipt fields: previous 10,000 - paid 5,000 = remaining 5,000; reprint mark only on duplicates
+00:13 +114 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C6: delivery_item_id, most recent lot first, worked lot numbers
+00:13 +115 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #11: collection receipt overpaid collection shows credit ┘ä┘ç on the receipt
+00:13 +116 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C7: drivers directory, driver_id references
+00:13 +117 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #11: collection receipt uses same paper-size settings path as invoices: A4, A5, thermal 80, thermal 58
+00:13 +118 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C8: per-row transport_status/transport_done_at, sync_transport_done(service_id)
+00:13 +119 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals owner_personal payment leaves shift count/expected cash unchanged; no shift_id required
+00:13 +120 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C9: effective discount percent basis points
+00:13 +121 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals balanced journals: purchase & supplier payment credit 3102; reimbursement debits 3102
+00:13 +122 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals balanced journals: purchase & supplier payment credit 3102; reimbursement debits 3102
+00:13 +123 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C11: set conversion local deltas, reversal blocks
+00:13 +124 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals reversal mirrors 3102 lines exactly with balanced journal
+00:13 +125 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C12: customer_credit, opening_balances direction
+00:13 +126 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals employee cannot select owner_personal source even with can_purchase = true
+00:13 +127 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C14: 2204 Delivery Fees Held replaces pending holds in 2201
+00:13 +128 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round4_rules_test.dart: Round 4 #12: owner-personal payment source, reimbursements & journals advance payment before receipt stays supplier balance in our favor and netted on later receipt
+00:13 +129 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C15: private helper schema, updated_at bump triggers, CHECKs, deferred allocation triggers
+00:13 +130 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C16: Round-4 B1-B12 acceptance matrix with actual archive output
+00:13 +131 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: C17: quotation_already_converted, immutable child tables
+00:13 +132 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_docs_and_migration_test.dart: Round 5 migration and SQL review test carry the round-5 changes
+00:14 +133 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C1: Examples A/B/C end with 2201 = 0 after cancellation Example A (refund 216) ends 2201 = 0 and balanced
+00:14 +134 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C1: Examples A/B/C end with 2201 = 0 after cancellation Example B (debt 234) ends 2201 = 0 and balanced
+00:14 +135 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C1: Examples A/B/C end with 2201 = 0 after cancellation Example C (store bears 6105): 2201=216 after delivery, Dr 6105 44 / Cr 2201 44 then Dr 2201 260 / Cr 1101 260 -> 2201=0
+00:14 +136 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C2/C3/C4: opaque employee projection, DPAPI file, child scope C2: employee cashbox projection has one combined opaque column; owner_reimbursement movements excluded
+00:14 +137 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C2/C3/C4: opaque employee projection, DPAPI file, child scope C3: deleting the protected key blob file blocks DB open; recovery path uses Owner backup
+00:14 +138 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C2/C3/C4: opaque employee projection, DPAPI file, child scope C4: all pull-scope child tables audited for parent scope, no cost columns
+00:14 +139 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C5: sales_invoice_adjustments and remaining formula C5/D7: adjustments are memos; Example A revenue 440 and remaining formula
+00:14 +140 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C6: delivery-lot returns use delivery_items.net_line_total_piasters 4 units at 110 + 6 units at 120, return 5 -> most recent lot first = 600 EGP
+00:14 +141 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C7/C8: drivers party_type and per-delivery transport completion C7: drivers directory, employee create, 2203 lines party_type=driver
+00:14 +142 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C7/C8: drivers party_type and per-delivery transport completion C8: two delivery rows one done one pending, derived status pending, then return refunds only pending row
+00:14 +143 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C9: carried effective discount percent (fixed discount does not disappear) line 10 x 100 with fixed discount 50 = 5%; repriced to 110 -> net 1,045
+00:14 +144 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C10: Set sale component snapshot and single-part return set sold 6,000, cost 4,200; component prices change; return part uses stored share; sum = set net
+00:14 +145 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C11: set conversion local deltas, reversal blocks and mirror sync_set_conversion writes set -n / components +n deltas or reverse
+00:14 +146 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C11: set conversion local deltas, reversal blocks and mirror reversal blocks without override and mirror template balances
+00:14 +147 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C12/C13: customer_credit, opening direction, employee statement, partial split C12: customer_credit never exceeds credit, creates no cashbox movement, default/removable
+00:14 +148 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round5_rules_test.dart: C12/C13: customer_credit, opening direction, employee statement, partial split C12: opening_balances explicit direction (debit/credit); employee statement summary line
+00:14 +149 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:14 +150 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:14 +151 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:14 +152 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:14 +153 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D1: no DEFERRABLE CHECK, idempotent ADD CONSTRAINT, standalone DROP POLICY
+00:14 +154 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D2: drivers is created before sales_invoice_services and quotation_services
+00:14 +155 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D3: user_has_flag reads each flag; SECURITY DEFINER + fixed search_path + grants
+00:14 +156 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D4: child policies follow parent invoice scope, never source_branch_id; drivers readable
+00:14 +157 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D5: cost moved to owner-only companion table
+00:14 +158 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D6: deposit pending fees stay in 2201; 2204 only for standard sales; A/B/C = 0
+00:14 +159 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D7: adjustments are memo rows with no journal template
+00:14 +160 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D8: guarded legacy backfill, constraint triggers, revokes, inline FK, no local table drop
+00:14 +161 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_docs_and_sql_test.dart: D9: acceptance matrix uses consistent EGP/piaster worked numbers
+00:15 +162 ~1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+00:15 +162 ~1 -1: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+00:15 +163 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +164 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +165 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +166 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +167 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +168 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +169 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +170 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +171 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +172 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+00:15 +172 ~1 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_write_lockdown_live_test.dart: Direct REST INSERT/UPDATE/DELETE fail for anon and employee on all public tables
+  Skip: Set SUPABASE_URL, SUPABASE_ANON_KEY, TEST_EMPLOYEE_EMAIL, TEST_EMPLOYEE_PASSWORD to run live write-lockdown test.
+00:15 +172 ~2 -1: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase2_round6_drift_migration_test.dart: Drift v1 -> v4 adds local security state, sync engine and full schema, no DPAPI blob
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+00:19 +173 ~2 -2: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_conflict_and_version_gate_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_conflict_and_version_gate_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_conflict_and_version_gate_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+00:22 +173 ~2 -3: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_foundation_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_foundation_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_foundation_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+00:25 +173 ~2 -3: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: DPAPI key protection protect/unprotect round-trips the 256-bit key
+00:25 +174 ~2 -3: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap fresh install creates the key file and DB; reopen succeeds
+00:26 +174 ~2 -4: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_lock_and_pin_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_lock_and_pin_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_lock_and_pin_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+00:26 +175 ~2 -4: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap deleting the key blob blocks opening an existing DB
+00:27 +176 ~2 -4: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap a different valid key blocks opening (key mismatch)
+00:29 +177 ~2 -4: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: LocalDatabaseBootstrap a corrupted key blob blocks opening
+00:29 +178 ~2 -4: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_local_database_bootstrap_test.dart: DriftSecurityStateStore records and clears the online verification timestamp
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+00:34 +179 ~2 -5: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_routing_and_branch_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+00:37 +179 ~2 -6: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_supabase_sync_auth_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_supabase_sync_auth_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_supabase_sync_auth_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+00:45 +179 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_cashbox_shift_integration_test.dart: resolver returns the same shift and isolates other branches
+00:45 +180 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_cashbox_shift_integration_test.dart: two POS sales share one shift
+00:45 +181 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_credit_payment_test.dart: allocates to the oldest invoice first and reduces the balance
+00:46 +182 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_credit_payment_test.dart: allocates to the oldest invoice first and reduces the balance
+00:46 +183 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_credit_payment_test.dart: an overpayment is kept as customer credit
+00:46 +184 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_credit_payment_test.dart: an existing credit is reduced by the full payment
+00:46 +185 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customers_test.dart: saving a customer writes the row and a sync_party event
+00:46 +186 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customers_test.dart: saving a customer writes the row and a sync_party event
+00:46 +187 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customers_test.dart: saving a customer writes the row and a sync_party event
+00:47 +188 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customers_test.dart: editing keeps the balance and does not reset it
+00:47 +189 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:47 +190 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:47 +191 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:47 +192 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:47 +193 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:47 +194 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:47 +195 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +196 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +197 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +198 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +199 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +200 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +201 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +202 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +203 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:48 +204 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: customer picker filters by name and returns the selection
+00:49 +205 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_customer_picker_test.dart: cash option returns a null customer
+00:49 +206 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: cancelling restores stock, refunds cash and mirrors the journal
+00:50 +207 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: cancelling restores stock, refunds cash and mirrors the journal
+00:50 +208 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: cancelling restores stock, refunds cash and mirrors the journal
+00:50 +209 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: cancelling restores stock, refunds cash and mirrors the journal
+00:50 +210 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: requires the cancellation permission
+00:50 +211 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: cannot cancel twice
+00:50 +212 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: cannot cancel an invoice that has returns
+00:50 +213 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_invoice_cancel_test.dart: cancelling a credit sale reverses the customer balance, not cash
+00:50 +214 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: complete offline flow: stock, invoice, cashbox, journal and outbox
+00:51 +215 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: complete offline flow: stock, invoice, cashbox, journal and outbox
+00:51 +216 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: complete offline flow: stock, invoice, cashbox, journal and outbox
+00:51 +217 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: complete offline flow: stock, invoice, cashbox, journal and outbox
+00:51 +218 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: complete offline flow: stock, invoice, cashbox, journal and outbox
+00:51 +219 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: complete offline flow: stock, invoice, cashbox, journal and outbox
+00:51 +220 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: complete offline flow: stock, invoice, cashbox, journal and outbox
+00:51 +221 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: PrintPreferencesStore missing file loads defaults and save persists
+00:51 +222 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: overselling is blocked and the whole transaction rolls back
+00:51 +223 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: overselling is blocked and the whole transaction rolls back
+00:51 +224 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: overselling is blocked and the whole transaction rolls back
+00:51 +225 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: overselling is blocked and the whole transaction rolls back
+00:51 +226 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:51 +227 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:51 +228 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:51 +229 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:51 +230 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:51 +231 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +232 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +233 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +234 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +235 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +236 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +237 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +238 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +239 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +240 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +241 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +242 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF services print in the invoice body and summary
+00:52 +243 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_pos_checkout_test.dart: a shortage hints at a stocked set containing the product
+00:52 +244 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_products_test.dart: owner online upsert goes through rpc_upsert_product and mirrors row
+00:52 +245 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF A5 invoice uses the A5 page size and a compact layout
+00:52 +246 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF A5 invoice uses the A5 page size and a compact layout
+00:52 +247 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_products_test.dart: editing keeps the id and does not trip the duplicate-code check
+00:52 +248 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF A3 is available and hidden columns change the invoice
+00:52 +249 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF A3 is available and hidden columns change the invoice
+00:52 +250 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_products_test.dart: effective stock combines branch stock and unconfirmed deltas
+00:52 +251 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF a combined packet holds the invoice plus the receipt page
+00:52 +252 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF a combined packet holds the invoice plus the receipt page
+00:52 +253 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_products_test.dart: filters search applies each filter and combines them
+00:52 +254 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF payment receipt renders and a reprint is marked
+00:52 +255 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF payment receipt renders and a reprint is marked
+00:53 +256 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_products_test.dart: filters ProductFilter.matches treats null as all
+00:53 +257 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF treasury vouchers reuse the receipt with voucher labels
+00:53 +258 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF thermal margins change the rendered receipt
+00:53 +259 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF reprint receipt differs from the original
+00:53 +260 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_printing_test.dart: Receipt PDF (tearDownAll)
+00:53 +260 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_purchases_test.dart: a purchase adds stock, pays cash and keeps the rest payable
+00:54 +261 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_purchases_test.dart: a fully paid purchase has no payable line
+00:54 +262 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_purchases_test.dart: an employee device writes no owner journal
+00:54 +263 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_purchases_test.dart: rejects empty lines, negative amounts and a zero total
+00:54 +264 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_reports_test.dart: daily report aggregates one branch and one day
+00:54 +265 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_reports_test.dart: daily report aggregates one branch and one day
+00:54 +266 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_reports_test.dart: daily report aggregates one branch and one day
+00:54 +267 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_reports_test.dart: top products are ordered by sales value
+00:54 +268 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_reports_test.dart: another day has no sales
+00:55 +269 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_returns_deposits_test.dart: returns returns goods to stock and refunds the paid value
+00:56 +270 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_suppliers_test.dart: saving a supplier writes the row and a sync_party event
+00:56 +271 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_suppliers_test.dart: saving a supplier writes the row and a sync_party event
+00:56 +272 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_returns_deposits_test.dart: returns flags a return made after 14 days
+00:56 +273 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_suppliers_test.dart: opening balance is recorded on create and kept on edit
+00:56 +274 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_returns_deposits_test.dart: returns a settled invoice refunds the full net price, not just the sale payment
+00:56 +275 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_returns_deposits_test.dart: returns a settled invoice refunds the full net price, not just the sale payment
+00:56 +276 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_returns_deposits_test.dart: returns a settled invoice refunds the full net price, not just the sale payment
+00:56 +277 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +278 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +279 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +280 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +281 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +282 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +283 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +284 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +285 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment allocates to the oldest open purchase first
+00:56 +286 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_returns_deposits_test.dart: invoice search single conditions match each field
+00:56 +287 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment larger than the debt is partly unallocated
+00:57 +288 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_supplier_payment_test.dart: a payment larger than the debt is partly unallocated
+00:57 +289 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:57 +290 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:57 +291 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +292 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +293 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +294 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +295 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +296 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +297 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +298 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +299 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +300 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +301 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +302 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +303 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +304 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +305 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +306 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:58 +307 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +308 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +309 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +310 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +311 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +312 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +313 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +314 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +315 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +316 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +317 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +318 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +319 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+00:59 +320 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+01:00 +321 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase4_treasury_page_test.dart: treasury page renders and opens a shift
+01:00 +322 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_employees_test.dart: the local PIN is hashed, verified and cleared
+01:03 +323 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_employees_test.dart: the local PIN is hashed, verified and cleared
+01:03 +324 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_employees_test.dart: the local PIN is hashed, verified and cleared
+01:03 +325 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_employees_test.dart: the local PIN is hashed, verified and cleared
+01:03 +326 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_employees_test.dart: the local PIN is hashed, verified and cleared
+01:03 +327 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+01:03 +328 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+01:03 +329 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+01:03 +330 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+01:03 +331 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_page_test.dart: creates a plan from the page dialog
+01:04 +332 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_installments_edge_test.dart: switching customers after selecting an invoice
+01:05 +333 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: a healthy database has no alerts
+01:05 +334 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: low and negative stock are reported
+01:05 +335 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: failed sync is critical and hides the pending info
+01:05 +336 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: a synced row with a stale error does not alert
+01:05 +337 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: a rejected row alerts for review
+01:05 +338 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: pending sync alone is an info alert
+01:05 +339 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: database size warns at 70% and is critical at the limit
+01:05 +340 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: overdue installments are summed for this branch only
+01:05 +341 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_notifications_test.dart: an overdue backup is an Owner-only alert
+01:08 +342 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +343 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +344 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +345 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +346 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +347 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +348 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +349 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +350 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +351 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +352 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +353 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +354 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +355 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +356 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:10 +357 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: renders with an AppBar and posts a cashbox opening balance
+01:11 +358 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_quotations_test.dart: create quotation stores header, items, totals and one outbox event
+01:12 +359 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +360 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +361 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +362 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +363 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +364 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +365 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +366 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +367 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:12 +368 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: switches through every type without an exception
+01:13 +369 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_opening_balances_page_test.dart: a non-Owner sees the denial inside a Scaffold
+01:13 +370 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_report_export_test.dart: CSV export contains the metrics, tables and escaped cells
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+01:14 +371 ~2 -6: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_report_export_test.dart: PDF report data mirrors the metrics and renders
+01:14 +371 ~2 -7: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_progress_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_progress_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_progress_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+01:14 +372 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_report_export_test.dart: PDF report data mirrors the metrics and renders
+01:15 +373 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: invoice settings falls back from the branch row to the branch-less row to defaults
+01:15 +374 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: invoice settings save upserts one row and queues a sync_invoice_settings event
+01:15 +375 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: invoice settings rejects an unsupported paper size without writing
+01:15 +376 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories add stores confidentiality and queues an upsert
+01:15 +377 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories toggle updates the row and queues the toggle action
+01:15 +378 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories rejects empty and duplicate names
+01:15 +379 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: expense categories lists categories ordered by name
+01:15 +380 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: accounting periods lists locked and unlocked months newest first
+01:15 +381 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: branches and about branches are ordered by code and about reads local state
+01:15 +382 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page renders every owner card at 800px width
+01:17 +383 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page saving the invoice form writes the row and the outbox
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+01:17 +384 ~2 -7: B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_settings_test.dart: settings page factory reset asks for confirmation and calls back
+01:17 +384 ~2 -8: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_pull_conflicts_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_pull_conflicts_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase5_sync_pull_conflicts_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+01:20 +385 ~2 -9: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/sync_review_followups_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/sync_review_followups_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/sync_review_followups_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+01:24 +385 ~2 -10: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/wave0_fixes_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+ - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'max'.
+      maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                  ^^^
+01:28 +385 ~2 -11: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/widget_test.dart [E]
+  Failed to load "B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/widget_test.dart":
+  Compilation failed for testPath=B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/widget_test.dart: lib/data/synchronization/sync_engine.dart:412:19: Error: The method 'max' isn't defined for the type 'SyncEngine'.
+   - 'SyncEngine' is from 'package:shop_manager/data/synchronization/sync_engine.dart' ('lib/data/synchronization/sync_engine.dart').
+  Try correcting the name to the name of an existing method, or defining a method named 'max'.
+        maxCursor = max(maxCursor, pulls.lastOrNull?.cursor ?? 0);
+                    ^^^
+  .
+01:28 +385 ~2 -11: Some tests failed.
+
+Failing tests:
+  B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_backup_restore_test.dart
+  B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_conflict_and_version_gate_test.dart: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_conflict_and_version_gate_test.dart
+  B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_foundation_test.dart: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_foundation_test.dart
+  B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_lock_and_pin_test.dart: loading B:/WORK/PROGRAMMING/2026 Work/MKD2 App/test/phase3_lock_and_pin_test.dart
+  ... and 7 more

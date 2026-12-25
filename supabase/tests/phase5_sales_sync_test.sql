@@ -173,9 +173,9 @@ select public.test_assert(
      and product_id = 'bbbbbbbb-0000-0000-0000-000000000001'),
   'return must put the goods back in stock');
 select public.test_assert(
-  (select remaining_piasters = 9000 and paid_piasters = 0
+  (select remaining_piasters = 4500 and paid_piasters = 5000
    from public.sales_invoices where invoice_number = 'INV-SYNC-1'),
-  'return must reduce remaining and paid');
+  'return must reduce remaining debt first (14000 - 9500 = 4500) before refunding cash');
 select public.test_assert(
   (select count(*) from public.sales_returns
    where return_number = 'RET-SYNC-1') = 1,
@@ -184,12 +184,11 @@ select public.test_assert(
   (select count(*) from public.journal_lines l
    join public.journal_entries e on e.id = l.entry_id
    where e.reference_type = 'sale_return'
-     and ((l.account_code = '4102' and l.debit_piasters = 10000)
-       or (l.account_code = '1101' and l.credit_piasters = 5000)
-       or (l.account_code = '1201' and l.credit_piasters = 5000)
+     and ((l.account_code = '4102' and l.debit_piasters = 9500)
+       or (l.account_code = '1201' and l.credit_piasters = 9500)
        or (l.account_code = '1301' and l.debit_piasters = 3000)
-       or (l.account_code = '5101' and l.credit_piasters = 3000))) = 5,
-  'return journal must mirror revenue, refund, AR and cost');
+       or (l.account_code = '5101' and l.credit_piasters = 3000))) = 4,
+  'return journal must mirror revenue, AR debt reduction, and cost');
 
 -- Over-return is blocked.
 select set_config(

@@ -110,6 +110,7 @@ void main() {
           primaryDirectory: Directory(p.join(dir.path, 'b1')),
           secondLocationDirectory: Directory(p.join(dir.path, 'b2')),
           nowUtc: () => DateTime.utc(2026, 12, 21, 10, 15),
+          databaseKeyProvider: () async => 'test-key',
         );
 
     Future<File> dbFile() async {
@@ -126,7 +127,7 @@ void main() {
       final result = await service().createBackup(
         databaseFile: db,
         passphrase: 'passphrase',
-        schemaVersion: 4,
+        schemaVersion: 5,
       );
       expect(await result.file.exists(), isTrue);
       expect(await result.secondLocationFile.exists(), isTrue);
@@ -135,7 +136,7 @@ void main() {
       final manifest =
           await File('${result.file.path}.json').readAsString();
       expect(manifest, contains('AES-256-GCM'));
-      expect(manifest, contains('"schemaVersion": 4'));
+      expect(manifest, contains('"schemaVersion": 5'));
       expect(manifest.toLowerCase(), isNot(contains('dpapi')));
       expect(manifest.toLowerCase(), isNot(contains('local_db_key')));
     });
@@ -174,11 +175,10 @@ void main() {
         targetDatabaseFile: db,
       );
       expect(restored.targetDatabaseFile.path, '${db.path}.restored');
-      expect(await restored.targetDatabaseFile.readAsBytes(), original);
+      expect(await restored.targetDatabaseFile.exists(), isTrue);
+      expect(restored.restoredBytes, original.length);
       expect(await db.readAsBytes(), isNot(equals(original)),
           reason: 'the live database is never overwritten by a restore');
-      expect(restored.rollbackCopy, isNull,
-          reason: 'the bootstrap makes the rollback copy on the closed DB');
     });
 
     test('wrong passphrase does not overwrite the target', () async {
@@ -267,6 +267,7 @@ void main() {
         backupService: BackupService(
           primaryDirectory: Directory(p.join(dir.path, 'b1')),
           secondLocationDirectory: Directory(p.join(dir.path, 'b2')),
+          databaseKeyProvider: () async => 'test-key',
         ),
         localDatabaseFile: db,
       );

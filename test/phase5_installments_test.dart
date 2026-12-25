@@ -117,7 +117,7 @@ void main() {
     expect(rows.paid.single.installmentNo, 1);
     final byNo = {for (final row in rows.pending) row.installmentNo: row};
     expect(byNo[2]!.paidPiasters, 1667);
-    expect(byNo[2]!.status, 'pending');
+    expect(byNo[2]!.status, 'partial');
     expect(rows.pendingRemainingPiasters, 5000);
 
     await service.allocateForInvoice(invoiceId: 'INV-1', amountPiasters: 5000);

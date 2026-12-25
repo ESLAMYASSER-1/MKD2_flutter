@@ -100,19 +100,9 @@ class InstallmentService {
     if (total <= 0 || total > open) {
       throw const ValidationFailure('مبلغ الأقساط يجب أن يكون داخل المتبقي.');
     }
-    final existing =
-        await (db.select(db.localInstallmentSchedules)..where(
-              (t) =>
-                  t.invoiceId.equals(request.invoiceId) &
-                  t.status.equals('pending'),
-            ))
-            .get();
-    if (existing.isNotEmpty) {
-      throw const ValidationFailure('لهذه الفاتورة خطة أقساط بالفعل.');
-    }
     final base = total ~/ request.count;
     if (base <= 0) {
-      throw const ValidationFailure('عدد الأقساط أكبر من المبلغ المقسم.');
+      throw const ValidationFailure('قيمة القسط أقل من الحد الأدنى.');
     }
 
     final at = request.createdAt.toUtc();
@@ -127,6 +117,16 @@ class InstallmentService {
     }
 
     await db.transaction(() async {
+      final existing =
+          await (db.select(db.localInstallmentSchedules)..where(
+                (t) =>
+                    t.invoiceId.equals(request.invoiceId) &
+                    t.status.isIn(const ['pending', 'partial']),
+              ))
+              .get();
+      if (existing.isNotEmpty) {
+        throw const ValidationFailure('هناك خطة أقساط موجودة لهذه الفاتورة بالفعل.');
+      }
       for (final (no, due, amount) in planned) {
         await db
             .into(db.localInstallmentSchedules)
@@ -195,7 +195,8 @@ class InstallmentService {
         await (db.select(db.localInstallmentSchedules)
               ..where(
                 (t) =>
-                    t.invoiceId.equals(invoiceId) & t.status.equals('pending'),
+                    t.invoiceId.equals(invoiceId) &
+                    t.status.isIn(const ['pending', 'partial']),
               )
               ..orderBy([(t) => OrderingTerm.asc(t.installmentNo)]))
             .get();
@@ -206,12 +207,15 @@ class InstallmentService {
       if (open <= 0) continue;
       final take = min(left, open);
       final paid = row.paidPiasters + take;
+      final status = paid <= 0
+          ? 'pending'
+          : (paid >= row.amountPiasters ? 'paid' : 'partial');
       await (db.update(
         db.localInstallmentSchedules,
       )..where((t) => t.id.equals(row.id))).write(
         LocalInstallmentSchedulesCompanion(
           paidPiasters: Value(paid),
-          status: Value(paid >= row.amountPiasters ? 'paid' : 'pending'),
+          status: Value(status),
         ),
       );
       left -= take;
@@ -229,7 +233,9 @@ class InstallmentService {
               ..where((t) => t.customerId.equals(customerId))
               ..orderBy([(t) => OrderingTerm.asc(t.dueDate)]))
             .get();
-    final pending = rows.where((row) => row.status == 'pending').toList();
+    final pending = rows
+        .where((row) => row.status == 'pending' || row.status == 'partial')
+        .toList();
     final paid = rows.where((row) => row.status == 'paid').toList();
     return CustomerInstallments(
       pending: pending,
@@ -248,7 +254,9 @@ class InstallmentService {
   Future<List<LocalInstallmentSchedule>> pendingForBranch(String branchId) {
     return (db.select(db.localInstallmentSchedules)
           ..where(
-            (t) => t.branchId.equals(branchId) & t.status.equals('pending'),
+            (t) =>
+                t.branchId.equals(branchId) &
+                t.status.isIn(const ['pending', 'partial']),
           )
           ..orderBy([(t) => OrderingTerm.asc(t.dueDate)]))
         .get();

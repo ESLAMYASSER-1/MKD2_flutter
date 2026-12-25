@@ -74,4 +74,8 @@ class LocalProfileCache {
           ),
         );
   }
+
+  Future<void> clear(String userId) async {
+    await (db.delete(db.localUserProfiles)..where((t) => t.id.equals(userId))).go();
+  }
 }

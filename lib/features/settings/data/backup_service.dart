@@ -131,7 +131,7 @@ class BackupService {
     Phase1Database? liveDatabase,
     Directory? targetDirectory,
     bool isMonthly = false,
-    int schemaVersion = 4,
+    int schemaVersion = 5,
     String appVersion = '1.0.0',
   }) async {
     if (!await databaseFile.exists()) {
@@ -139,7 +139,7 @@ class BackupService {
     }
     final plaintext = liveDatabase == null
         ? await databaseFile.readAsBytes()
-        : await _consistentSnapshot(liveDatabase);
+        : await _consistentSnapshot(liveDatabase, databaseFile);
     final encrypted = crypto.encrypt(plaintext: plaintext, passphrase: passphrase);
     final createdAt = nowUtc().toUtc();
     final fileName = backupFileName(createdAt: createdAt, isMonthly: isMonthly);
@@ -196,15 +196,20 @@ class BackupService {
   /// connection, so it waits for any running transaction and writes a complete
   /// copy. The copy keeps the source encryption, so it is decrypted afterwards
   /// (the backup itself is encrypted with the recovery passphrase).
-  Future<Uint8List> _consistentSnapshot(Phase1Database liveDatabase) async {
+  Future<Uint8List> _consistentSnapshot(
+    Phase1Database liveDatabase,
+    File databaseFile,
+  ) async {
     final key = databaseKeyProvider == null ? null : await databaseKeyProvider!();
     if (key == null) {
       throw const BackupException(
         'A local database key is required to back up a live database.',
       );
     }
-    final tempDir = await Directory.systemTemp.createTemp('mkd2_backup_snapshot_');
-    final snapshot = File(p.join(tempDir.path, 'snapshot.db'));
+    final tempRoot = await Directory(p.join(databaseFile.parent.path, '.tmp_backup'))
+        .create(recursive: true);
+    final workDir = await tempRoot.createTemp('snapshot_');
+    final snapshot = File(p.join(workDir.path, 'snapshot.db'));
     try {
       final escaped = snapshot.path.replaceAll("'", "''");
       await liveDatabase.customStatement("VACUUM INTO '$escaped';");
@@ -218,7 +223,7 @@ class BackupService {
       return await snapshot.readAsBytes();
     } finally {
       try {
-        await tempDir.delete(recursive: true);
+        await workDir.delete(recursive: true);
       } on FileSystemException {
         // Best-effort cleanup; the snapshot is already in memory.
       }
@@ -242,7 +247,9 @@ class BackupService {
       );
     }
 
-    final tempDir = await Directory.systemTemp.createTemp('mkd2_restore_');
+    final tempRoot = await Directory(p.join(targetDatabaseFile.parent.path, '.tmp_backup'))
+        .create(recursive: true);
+    final tempDir = await tempRoot.createTemp('restore_');
     final temp = File(p.join(tempDir.path, 'restored.db'));
     try {
       await temp.writeAsBytes(plaintext, flush: true);
@@ -250,11 +257,12 @@ class BackupService {
 
       final restored = File('${targetDatabaseFile.path}.restored');
       final key = databaseKeyProvider == null ? null : await databaseKeyProvider!();
-      if (key == null) {
-        await _writeAtomic(restored, plaintext);
-      } else {
-        await _reEncryptToLocalKey(source: temp, target: restored, key: key);
+      if (key == null || key.isEmpty) {
+        throw const BackupException(
+          'لا يمكن استعادة النسخة بدون مفتاح قاعدة البيانات المحلية.',
+        );
       }
+      await _reEncryptToLocalKey(source: temp, target: restored, key: key);
       return RestoreResult(
         targetDatabaseFile: restored,
         restoredBytes: plaintext.length,
@@ -268,11 +276,22 @@ class BackupService {
     }
   }
 
-  Future<File?> latestBackup() async {
-    final candidates = await _listBackups(primaryDirectory);
-    if (candidates.isEmpty) return null;
-    candidates.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return File(candidates.first.path);
+  Future<File?> latestBackup({Directory? directory}) async {
+    final dirs = <Directory>[
+      ?directory,
+      primaryDirectory,
+      secondLocationDirectory,
+    ];
+    final seen = <String>{};
+    for (final dir in dirs) {
+      final key = p.normalize(dir.path).toLowerCase();
+      if (!seen.add(key)) continue;
+      final candidates = await _listBackups(dir);
+      if (candidates.isEmpty) continue;
+      candidates.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return File(candidates.first.path);
+    }
+    return null;
   }
 
   static void _verifySqliteDatabase(File file) {

@@ -260,6 +260,7 @@ class LocalJournalLines extends Table {
   IntColumn get creditPiasters => integer().withDefault(const Constant(0))();
   TextColumn get partyType => text().nullable()();
   TextColumn get partyId => text().nullable()();
+  IntColumn get syncSeq => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};

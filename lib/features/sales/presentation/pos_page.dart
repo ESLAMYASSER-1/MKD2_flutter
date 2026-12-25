@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
+import '../../../core/utils/workstation_document_numbers.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../products/application/product_catalog_service.dart';
 import '../../products/domain/product_filter.dart';
@@ -246,27 +247,38 @@ class _PosPageState extends State<PosPage> {
       return;
     }
     final id = const Uuid().v4();
-    await widget.db.into(widget.db.localCustomers).insert(
-          LocalCustomersCompanion.insert(
-            id: id,
-            name: Value(name.text.trim()),
-            phone: Value(phone.text.trim()),
-          ),
-        );
-    await widget.db.into(widget.db.syncOutbox).insert(
-          SyncOutboxCompanion.insert(
-            id: const Uuid().v4(),
-            clientTxUuid: id,
-            eventType: 'sync_party',
-            payloadJson: jsonEncode({
-              'party_type': 'customer',
-              'id': id,
-              'name': name.text.trim(),
-              'phone': phone.text.trim(),
-            }),
-            createdAt: DateTime.now().toUtc(),
-          ),
-        );
+    final txUuid = const Uuid().v4();
+    final now = DateTime.now().toUtc();
+    final trimmedName = name.text.trim();
+    final trimmedPhone = phone.text.trim();
+    await widget.db.transaction(() async {
+      await widget.db.into(widget.db.localCustomers).insert(
+            LocalCustomersCompanion.insert(
+              id: id,
+              clientTxUuid: Value(txUuid),
+              name: Value(trimmedName),
+              phone: Value(trimmedPhone),
+              lastActivityAt: Value(now),
+            ),
+          );
+      await widget.db.into(widget.db.syncOutbox).insert(
+            SyncOutboxCompanion.insert(
+              id: const Uuid().v4(),
+              clientTxUuid: txUuid,
+              eventType: 'sync_party',
+              payloadJson: jsonEncode({
+                'party_type': 'customer',
+                'id': id,
+                'name': trimmedName,
+                'phone': trimmedPhone,
+                'p_client_tx_uuid': txUuid,
+                'p_client_created_at': now.toIso8601String(),
+                'p_sync_protocol_version': 1,
+              }),
+              createdAt: now,
+            ),
+          );
+    });
     name.dispose();
     phone.dispose();
     setState(() => _customerId = id);
@@ -360,11 +372,13 @@ class _PosPageState extends State<PosPage> {
           ),
         );
       }
+      final invoiceNumber =
+          await WorkstationDocumentNumbers(widget.db).nextNumber('POS');
       final result = await _service.checkout(
         PosCheckoutRequest(
           invoiceId: const Uuid().v4(),
           clientTxUuid: const Uuid().v4(),
-          invoiceNumber: 'POS-${DateTime.now().millisecondsSinceEpoch}',
+          invoiceNumber: invoiceNumber,
           branchId: widget.branchId,
           employeeId: widget.employeeId,
           customerId: _customerId,

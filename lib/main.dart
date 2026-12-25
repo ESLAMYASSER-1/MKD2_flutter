@@ -16,7 +16,9 @@ import 'data/local/local_security_state_store.dart';
 import 'data/remote/supabase_branch_repository.dart';
 import 'data/remote/supabase_gateways.dart';
 import 'data/synchronization/foundation_pull_appliers.dart';
+import 'data/synchronization/foundation_sync_tables.dart';
 import 'data/synchronization/supabase_sync_transport.dart';
+import 'data/synchronization/sync_conflict_repository.dart';
 import 'data/synchronization/sync_engine.dart';
 import 'domain/phase2_rules.dart' show LocalDbKeyPolicy;
 import 'features/authentication/data/auth_gateway.dart';
@@ -95,6 +97,10 @@ Future<void> main() async {
             return userId == null ? null : profileCache.read(userId);
           },
           saveProfile: profileCache.write,
+          clearProfile: () async {
+            final userId = client.auth.currentUser?.id;
+            if (userId != null) await profileCache.clear(userId);
+          },
         ),
         branchRepository: SupabaseBranchRepository(client),
         backupService: BackupService(
@@ -117,26 +123,9 @@ Future<void> main() async {
             tables: SupabaseTableGateway(client),
           ),
           appliers: foundationPullAppliers(database),
+          conflictSink: SyncConflictRepository(database),
         ),
-        syncTables: const [
-          'products',
-          'branch_stock',
-          'sales_invoices',
-          'sales_invoice_items',
-          'sales_payments',
-          'payment_allocations',
-          'sales_returns',
-          'sales_return_items',
-          'installment_schedules',
-          'branches',
-          'user_profiles',
-          'invoice_settings',
-          'customers',
-          'suppliers',
-          'plumbers',
-          'drivers',
-          'expense_categories',
-        ],
+        syncTables: foundationSyncTables(isOwner: true, canPurchase: true),
       ),
     ),
   );

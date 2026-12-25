@@ -185,19 +185,34 @@ Future<void> _showPrintOptions(
             child: const Text('إلغاء'),
           ),
           ElevatedButton.icon(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _printSelection(
-                documentNumber: documentNumber,
-                buildPdf: buildPdf,
-                layout: layout,
-                printerUrl: printerUrl,
-                printers: printers,
-                marginMm:
-                    double.tryParse(margin.text.trim()) ?? preferences.marginMm,
-                preferences: preferences,
-                preferencesStore: preferencesStore,
-              );
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              navigator.pop();
+              try {
+                final printed = await _printSelection(
+                  documentNumber: documentNumber,
+                  buildPdf: buildPdf,
+                  layout: layout,
+                  printerUrl: printerUrl,
+                  printers: printers,
+                  marginMm: double.tryParse(margin.text.trim()) ??
+                      preferences.marginMm,
+                  preferences: preferences,
+                  preferencesStore: preferencesStore,
+                );
+                if (!printed && messenger != null) {
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('لم تكتمل الطباعة.')),
+                  );
+                }
+              } catch (e) {
+                if (messenger != null) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('فشلت الطباعة: $e')),
+                  );
+                }
+              }
             },
             icon: const Icon(Icons.print),
             label: const Text('طباعة'),
@@ -209,7 +224,7 @@ Future<void> _showPrintOptions(
   margin.dispose();
 }
 
-Future<void> _printSelection({
+Future<bool> _printSelection({
   required String documentNumber,
   required PdfBuilder buildPdf,
   required ReceiptLayout layout,
@@ -235,23 +250,26 @@ Future<void> _printSelection({
   );
   await preferencesStore?.save(next);
   final reprintIndex = next.nextReprintIndex(documentNumber);
-  next = next.afterPrint(documentNumber);
-  await preferencesStore?.save(next);
   final pdf = await buildPdf(
     layout,
     clampedMargin,
     reprintIndex,
     next.hiddenInvoiceColumns,
   );
-  await _dispatchPdf(
+  final printed = await _dispatchPdf(
     pdf,
     name: documentNumber,
     layout: layout,
     printer: printer,
   );
+  if (printed) {
+    next = next.afterPrint(documentNumber);
+    await preferencesStore?.save(next);
+  }
+  return printed;
 }
 
-Future<void> _dispatchPdf(
+Future<bool> _dispatchPdf(
   Uint8List pdf, {
   required String name,
   required ReceiptLayout layout,
@@ -266,12 +284,12 @@ Future<void> _dispatchPdf(
         format: format,
         onLayout: (_) async => pdf,
       );
-      if (printed) return;
+      if (printed) return true;
     } catch (_) {
       // The printer may be unavailable; fall back to the system dialog.
     }
   }
-  await Printing.layoutPdf(
+  return Printing.layoutPdf(
     name: name,
     format: format,
     onLayout: (_) async => pdf,
