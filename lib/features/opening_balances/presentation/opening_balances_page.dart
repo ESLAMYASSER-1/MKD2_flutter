@@ -102,6 +102,7 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
   List<LocalSupplier> _suppliers = const [];
   List<LocalPlumber> _plumbers = const [];
   List<LocalOpeningBalance> _posted = const [];
+  String _branchLabel = '';
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -133,11 +134,17 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
     final plumbers = await (widget.db.select(widget.db.localPlumbers)
           ..orderBy([(t) => OrderingTerm.asc(t.name)]))
         .get();
+    final branch = await (widget.db.select(widget.db.localBranches)
+          ..where((t) => t.id.equals(widget.branchId)))
+        .getSingleOrNull();
     final posted = await _service.list(branchId: widget.branchId);
     if (!mounted) return;
     String? keep(String? id, Iterable<String> ids) =>
         id != null && ids.contains(id) ? id : null;
     setState(() {
+      _branchLabel = branch == null
+          ? widget.branchId
+          : '${branch.code} - ${branch.name}';
       _products = products;
       _customers = customers;
       _suppliers = suppliers;
@@ -286,7 +293,7 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
             child: Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: Text(
-                'فرع ${widget.branchId}',
+                'فرع ${_branchLabel.isEmpty ? widget.branchId : _branchLabel}',
                 style: theme.textTheme.bodySmall,
               ),
             ),

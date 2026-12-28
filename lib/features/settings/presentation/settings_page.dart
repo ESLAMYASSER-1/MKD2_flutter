@@ -149,6 +149,15 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  String get _currentBranchLabel {
+    for (final branch in _branches) {
+      if (branch.id == widget.branchId) {
+        return '${branch.code} - ${branch.name}';
+      }
+    }
+    return widget.branchId;
+  }
+
   Future<void> _reloadCategories() async {
     final categories = await _service.expenseCategories();
     if (!mounted) return;
@@ -734,7 +743,7 @@ class _SettingsPageState extends State<SettingsPage> {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: Text(
-            'الفرع الحالي: ${widget.branchId}',
+            'الفرع الحالي: $_currentBranchLabel',
             style: theme.textTheme.bodySmall,
           ),
         ),

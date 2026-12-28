@@ -30,6 +30,7 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
   late final BalanceReviewService _service = BalanceReviewService(widget.db);
 
   List<PartyBalanceRow> _rows = const [];
+  String _branchLabel = '';
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -46,9 +47,15 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
       _error = null;
     });
     try {
+      final branch = await (widget.db.select(widget.db.localBranches)
+            ..where((t) => t.id.equals(widget.branchId)))
+          .getSingleOrNull();
       final rows = await _service.customers();
       if (!mounted) return;
       setState(() {
+        _branchLabel = branch == null
+            ? widget.branchId
+            : '${branch.code} - ${branch.name}';
         _rows = rows;
         _loading = false;
       });
@@ -144,7 +151,9 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
     final mismatched = _rows.where((row) => !row.matches).length;
     return Scaffold(
       appBar: AppBar(
-        title: Text('مراجعة الأرصدة — فرع ${widget.branchId}'),
+        title: Text(
+          'مراجعة الأرصدة — فرع ${_branchLabel.isEmpty ? widget.branchId : _branchLabel}',
+        ),
         actions: [
           IconButton(
             tooltip: 'تحديث',
