@@ -28,8 +28,9 @@ class DiscountInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border =
-        outlined ? const OutlineInputBorder() : const UnderlineInputBorder();
+    final border = outlined
+        ? const OutlineInputBorder()
+        : const UnderlineInputBorder();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -47,7 +48,7 @@ class DiscountInput extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         SizedBox(
-          width: 112,
+          width: 104,
           child: DropdownButtonFormField<DiscountMode>(
             key: ValueKey(mode),
             initialValue: mode,
@@ -60,11 +61,11 @@ class DiscountInput extends StatelessWidget {
             items: const [
               DropdownMenuItem(
                 value: DiscountMode.cash,
-                child: Text('نقدي (جنيه)'),
+                child: Text('مبلغ', overflow: TextOverflow.ellipsis),
               ),
               DropdownMenuItem(
                 value: DiscountMode.percent,
-                child: Text('نسبة %'),
+                child: Text('نسبة %', overflow: TextOverflow.ellipsis),
               ),
             ],
             onChanged: (value) {
