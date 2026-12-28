@@ -225,6 +225,7 @@ void main() {
               brand: const Value('شركة أ'),
               category: const Value('أدوات'),
               model: const Value('M1'),
+              manufacturer: const Value('المصنّع أ'),
             ),
           );
       await db.into(db.localProducts).insert(
@@ -285,6 +286,15 @@ void main() {
         ),
         isEmpty,
       );
+    });
+
+    test('search also matches brand, category, model and manufacturer',
+        () async {
+      final s = service();
+      expect((await s.search('شركة ب')).map((p) => p.id), ['P2']);
+      expect((await s.search('سباكة')).map((p) => p.id), ['P2']);
+      expect((await s.search('M1')).map((p) => p.id), ['P1']);
+      expect((await s.search('المصنّع أ')).map((p) => p.id), ['P1']);
     });
 
     test('distinct options and supplier mapping come from local rows',

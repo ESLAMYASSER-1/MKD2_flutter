@@ -168,7 +168,14 @@ class ProductCatalogService {
 
     final trimmed = query.trim();
     if (trimmed.isNotEmpty) {
-      add(table.name.contains(trimmed) | table.code.contains(trimmed));
+      add(
+        table.name.contains(trimmed) |
+            table.code.contains(trimmed) |
+            table.brand.contains(trimmed) |
+            table.category.contains(trimmed) |
+            table.model.contains(trimmed) |
+            table.manufacturer.contains(trimmed),
+      );
     }
     if (filter.brand != null) {
       add(table.brand.equals(filter.brand!));
