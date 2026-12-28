@@ -1,30 +1,30 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/mkd_theme.dart';
-import '../../features/authentication/domain/app_session.dart';
-import '../../features/authentication/domain/permission_set.dart';
-import '../../features/authentication/presentation/foundation_controller.dart';
-import '../../features/authentication/presentation/lock_screen.dart';
-import '../../features/employees/presentation/employees_page.dart';
-import '../../features/notifications/presentation/notifications_panel.dart';
-import '../../features/parties/presentation/parties_page.dart';
-import '../../features/inventory/presentation/inventory_page.dart';
-import '../../features/products/presentation/products_page.dart';
-import '../../features/purchases/presentation/purchases_page.dart';
-import '../../features/reports/presentation/reports_page.dart';
-import '../../features/sales/application/pos_cart_controller.dart';
-import '../../features/sales/presentation/pos_page.dart';
-import '../../features/settings/presentation/settings_page.dart';
-import '../../features/settings/presentation/sync_diagnostics_page.dart';
-import '../../features/treasury/presentation/treasury_page.dart';
+import '../core/theme/mkd_theme.dart';
+import '../core/widgets/app_surface_card.dart';
+import '../core/widgets/clock_warning_banner.dart';
+import '../features/authentication/domain/app_session.dart';
+import '../features/authentication/domain/offline_session_policy.dart';
+import '../features/authentication/domain/permission_set.dart';
+import '../features/authentication/presentation/foundation_controller.dart';
+import '../features/authentication/presentation/lock_screen.dart';
+import '../features/dashboard/presentation/dashboard_view.dart';
+import '../features/employees/presentation/employees_page.dart';
+import '../features/inventory/presentation/inventory_page.dart';
+import '../features/parties/presentation/parties_page.dart';
+import '../features/products/presentation/products_page.dart';
+import '../features/purchases/presentation/purchases_page.dart';
+import '../features/reports/presentation/reports_page.dart';
+import '../features/sales/application/pos_cart_controller.dart';
+import '../features/sales/presentation/pos_page.dart';
+import '../features/settings/presentation/settings_page.dart';
+import '../features/treasury/presentation/treasury_page.dart';
 import 'routing/app_routes.dart';
 
-/// Phase 3 foundation shell: sign-in, branch/permission context, navigation
-/// guards, idle lock and sync state.
+/// Application shell: sign-in, branch/permission context, navigation guards,
+/// idle lock and screen routing.
 class FoundationHomePage extends StatefulWidget {
   const FoundationHomePage({super.key, this.controller});
 
@@ -39,12 +39,14 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   late final bool _ownsController;
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _backupPassphrase = TextEditingController();
+  final _passwordFocus = FocusNode();
   // Kept by the shell so the POS cart survives section switches.
   final _posCart = PosCartController();
   Timer? _idleTimer;
   Timer? _autoSyncTimer;
   AppSection _section = AppSection.dashboard;
+  bool _obscurePassword = true;
+  String? _localAuthError;
 
   @override
   void initState() {
@@ -70,9 +72,25 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
     _autoSyncTimer?.cancel();
     _email.dispose();
     _password.dispose();
-    _backupPassphrase.dispose();
+    _passwordFocus.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _submitSignIn() async {
+    if (_controller.busy) return;
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(
+        () => _localAuthError = 'يرجى إدخال البريد الإلكتروني وكلمة المرور.',
+      );
+      return;
+    }
+    if (_localAuthError != null) {
+      setState(() => _localAuthError = null);
+    }
+    await _controller.signIn(email: email, password: password);
   }
 
   @override
@@ -98,22 +116,7 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
         return Listener(
           onPointerDown: (_) => _controller.recordActivity(),
           child: Scaffold(
-            appBar: AppBar(
-              title: const Text('مدير المتجر'),
-              actions: [
-                if (session != null) _BranchSelector(controller: _controller),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 8, end: 16),
-                  child: Center(
-                    child: Text(
-                      session == null
-                          ? 'غير متصل'
-                          : (session.isOnline ? 'متصل' : 'غير متصل'),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            appBar: _buildAppBar(context, session),
             body: session == null
                 ? _buildSignedOutBody(context)
                 : _buildWorkspace(context, session),
@@ -124,108 +127,318 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   }
 
   // ---------------------------------------------------------------------------
+  // App bar
+  // ---------------------------------------------------------------------------
+  PreferredSizeWidget _buildAppBar(BuildContext context, AppSession? session) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AppBar(
+      titleSpacing: 16,
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.storefront_rounded,
+              size: 20,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              'مدير المتجر',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: scheme.onPrimary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        if (session != null) ...[
+          _BranchSelector(controller: _controller),
+          const SizedBox(width: 8),
+        ],
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 4, end: 16),
+          child: Center(
+            child: _ConnectionPill(isOnline: session?.isOnline ?? false),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Signed out
   // ---------------------------------------------------------------------------
   Widget _buildSignedOutBody(BuildContext context) {
-    final theme = Theme.of(context);
     final offline = _controller.offline;
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text('مرحلة الأساس', style: theme.textTheme.headlineSmall),
-        const SizedBox(height: 8),
-        Text(
-          'المصادقة، الصلاحيات، الفروع، قاعدة البيانات المحلية، ومحرك المزامنة.',
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 24),
-        if (offline?.clockRollbackWarning == true) ...[
-          const _ClockWarning(),
-          const SizedBox(height: 12),
-        ],
-        if (!_controller.isConfigured) ...[
-          const _InfoCard(
-            child: Text(
-              'لم يتم ضبط اتصال الخادم بعد (SUPABASE_URL / SUPABASE_ANON_KEY).',
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 920;
+        final compact = constraints.maxWidth < 620;
+        final padding = compact ? 16.0 : 28.0;
+        final brand = _AuthBrandPanel(compact: compact);
+        final formColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildLoginCard(context, offline),
+            const SizedBox(height: 18),
+            const _SignedOutStatusCard(),
+          ],
+        );
+        return SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: padding, vertical: padding),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 5, child: brand),
+                        const SizedBox(width: 24),
+                        Expanded(flex: 4, child: formColumn),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [brand, const SizedBox(height: 18), formColumn],
+                    ),
             ),
           ),
-          const SizedBox(height: 12),
-        ] else ...[
-          _InfoCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        );
+      },
+    );
+  }
+
+  Widget _buildLoginCard(
+    BuildContext context,
+    OfflineSessionDecision? offline,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final busy = _controller.busy;
+    final error =
+        _localAuthError ?? _controller.startupError ?? _controller.error;
+
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.login_rounded, color: scheme.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'تسجيل الدخول',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'أدخل بيانات حسابك للوصول إلى مساحة العمل',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (offline?.clockRollbackWarning == true) ...[
+            const SizedBox(height: 16),
+            const ClockWarningBanner(),
+          ],
+          const SizedBox(height: 18),
+          if (!_controller.isConfigured)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: MkdTheme.warning.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: MkdTheme.warning.withValues(alpha: 0.30),
+                ),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.link_off_rounded, color: MkdTheme.warning),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'لم يتم ضبط اتصال الخادم بعد (SUPABASE_URL / SUPABASE_ANON_KEY).',
+                      style: TextStyle(color: MkdTheme.warning, height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            TextField(
+              controller: _email,
+              enabled: !busy,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.email],
+              onChanged: (_) {
+                if (_localAuthError != null) {
+                  setState(() => _localAuthError = null);
+                }
+              },
+              onSubmitted: (_) => _passwordFocus.requestFocus(),
+              decoration: InputDecoration(
+                labelText: 'البريد الإلكتروني',
+                prefixIcon: const Icon(Icons.mail_outline_rounded),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _password,
+              focusNode: _passwordFocus,
+              enabled: !busy,
+              obscureText: _obscurePassword,
+              textDirection: TextDirection.ltr,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.password],
+              onChanged: (_) {
+                if (_localAuthError != null) {
+                  setState(() => _localAuthError = null);
+                }
+              },
+              onSubmitted: (_) => unawaited(_submitSignIn()),
+              decoration: InputDecoration(
+                labelText: 'كلمة المرور',
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  tooltip: _obscurePassword
+                      ? 'إظهار كلمة المرور'
+                      : 'إخفاء كلمة المرور',
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: MkdTheme.danger.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: MkdTheme.danger.withValues(alpha: 0.30),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: MkdTheme.danger,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        error,
+                        style: const TextStyle(
+                          color: MkdTheme.danger,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: busy ? null : () => unawaited(_submitSignIn()),
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: busy
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.primary,
+                        ),
+                      )
+                    : const Icon(Icons.login_rounded),
+                label: Text(
+                  busy ? 'جارٍ تسجيل الدخول...' : 'تسجيل الدخول',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
               children: [
-                Text('تسجيل الدخول', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _email,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(
-                    labelText: 'البريد الإلكتروني',
-                    border: OutlineInputBorder(),
-                  ),
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _password,
-                  obscureText: true,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(
-                    labelText: 'كلمة المرور',
-                    border: OutlineInputBorder(),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'بياناتك محفوظة محليًا ومشفرة على هذا الجهاز.',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: _controller.busy
-                      ? null
-                      : () => _controller.signIn(
-                            email: _email.text.trim(),
-                            password: _password.text,
-                          ),
-                  child: const Text('تسجيل الدخول'),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
+          ],
         ],
-        if (_controller.error != null ||
-            _controller.startupError != null) ...[
-          _InfoCard(
-            child: Text(
-              _controller.startupError ?? _controller.error!,
-              style: const TextStyle(color: MkdTheme.danger),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        const _FoundationTile(
-          icon: Icons.storefront_outlined,
-          title: 'الفرع',
-          value: 'غير محدد',
-        ),
-        const _FoundationTile(
-          icon: Icons.person_outline,
-          title: 'الجلسة',
-          value: 'غير مسجل الدخول',
-        ),
-        const _FoundationTile(
-          icon: Icons.timer_outlined,
-          title: 'الوضع دون اتصال',
-          value: 'غير متاح',
-        ),
-        const _FoundationTile(
-          icon: Icons.sync,
-          title: 'المزامنة',
-          value: 'متوقفة',
-        ),
-        const _FoundationTile(
-          icon: Icons.storage_outlined,
-          title: 'قاعدة البيانات المحلية',
-          value: 'جاهزة',
-        ),
-      ],
+      ),
     );
   }
 
@@ -233,13 +446,17 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
   // Signed in
   // ---------------------------------------------------------------------------
   Widget _buildWorkspace(BuildContext context, AppSession session) {
-    final allowedRoutes =
-        defaultAppRoutes.where((route) => route.isAllowed(session.permissions)).toList();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final allowedRoutes = defaultAppRoutes
+        .where((route) => route.isAllowed(session.permissions))
+        .toList();
     final effective = allowedRoutes.any((route) => route.section == _section)
         ? _section
         : allowedRoutes.first.section;
-    final selected = allowedRoutes
-        .firstWhere((route) => route.section == effective);
+    final selected = allowedRoutes.firstWhere(
+      (route) => route.section == effective,
+    );
     final guard = evaluateRouteAccess(
       route: selected,
       session: _controller.session,
@@ -248,454 +465,473 @@ class _FoundationHomePageState extends State<FoundationHomePage> {
 
     return Row(
       children: [
-        NavigationRail(
-          selectedIndex: allowedRoutes.indexOf(selected),
-          labelType: NavigationRailLabelType.all,
-          onDestinationSelected: (index) => setState(
-            () => _section = allowedRoutes[index].section,
-          ),
-          destinations: [
-            for (final route in allowedRoutes)
-              NavigationRailDestination(
-                icon: Icon(_iconFor(route.section)),
-                label: Text(route.titleAr),
+        Container(
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: BorderDirectional(
+              end: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.75),
               ),
-          ],
+            ),
+          ),
+          child: NavigationRail(
+            selectedIndex: allowedRoutes.indexOf(selected),
+            labelType: NavigationRailLabelType.all,
+            backgroundColor: Colors.transparent,
+            indicatorColor: scheme.primaryContainer,
+            selectedIconTheme: IconThemeData(color: scheme.primary, size: 24),
+            unselectedIconTheme: IconThemeData(
+              color: scheme.onSurfaceVariant,
+              size: 22,
+            ),
+            selectedLabelTextStyle: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+            unselectedLabelTextStyle: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+            onDestinationSelected: (index) =>
+                setState(() => _section = allowedRoutes[index].section),
+            destinations: [
+              for (final route in allowedRoutes)
+                NavigationRailDestination(
+                  icon: Icon(_iconFor(route.section)),
+                  label: Text(route.titleAr),
+                ),
+            ],
+          ),
         ),
-        const VerticalDivider(width: 1),
         Expanded(
           child: !guard.allowed
-              ? _InfoCard(
-                  child: Text(guard.reasonAr ?? 'غير مسموح'),
-                )
-              : effective == AppSection.dashboard
-                  ? _buildDashboard(context)
-                  : effective == AppSection.sales &&
-                          _controller.localDatabase != null
-                      ? PosPage(
-                          db: _controller.localDatabase!,
-                          branchId:
-                              _controller.branchContext?.selected?.id ??
-                                  session.branchId ??
-                                  'B1',
-                          employeeId: session.userId,
-                          isOwnerDevice: session.isOwner,
-                          cart: _posCart,
-                          printPreferences: _controller.printPreferences,
-                          canCancelInvoice: session.permissions
-                              .can(PermissionFlag.canCancelInvoice),
-                        )
-                      : effective == AppSection.products &&
-                              _controller.localDatabase != null
-                          ? ProductsPage(
-                              db: _controller.localDatabase!,
-                              isOwner: session.isOwner,
-                              rpc: _controller.remoteRpc,
-                              branchId: _controller
-                                      .branchContext?.selected?.id ??
-                                  session.branchId ??
-                                  'B1',
-                            )
-                          : effective == AppSection.customers &&
-                                  _controller.localDatabase != null
-                              ? PartiesPage(
-                                  db: _controller.localDatabase!,
-                                  branchId: _controller
-                                          .branchContext?.selected?.id ??
-                                      session.branchId ??
-                                      'B1',
-                                  employeeId: session.userId,
-                                  isOwnerDevice: session.isOwner,
-                                  canCancelInvoice: session.permissions
-                                      .can(PermissionFlag.canCancelInvoice),
-                                  canPurchase: session.permissions
-                                      .can(PermissionFlag.canPurchase),
-                                  printPreferences:
-                                      _controller.printPreferences,
-                                )
-                              : effective == AppSection.inventory &&
-                                      _controller.localDatabase != null
-                                  ? InventoryPage(
-                                      db: _controller.localDatabase!,
-                                      branchId: _controller
-                                              .branchContext?.selected?.id ??
-                                          session.branchId ??
-                                          'B1',
-                                      employeeId: session.userId,
-                                      isOwnerDevice: session.isOwner,
-                                      canInventoryOps: session.permissions
-                                          .can(PermissionFlag.canInventoryOps),
-                                    )
-                                  : effective == AppSection.purchases &&
-                                          _controller.localDatabase != null
-                                      ? PurchasesPage(
-                                          db: _controller.localDatabase!,
-                                          branchId: _controller
-                                                  .branchContext?.selected?.id ??
-                                              session.branchId ??
-                                              'B1',
-                                          employeeId: session.userId,
-                                          isOwnerDevice: session.isOwner,
-                                          canPurchase: session.permissions
-                                              .can(PermissionFlag.canPurchase),
-                                          printPreferences:
-                                              _controller.printPreferences,
-                                        )
-                                      : effective == AppSection.finance &&
-                                              _controller.localDatabase != null
-                                          ? TreasuryPage(
-                                              db: _controller.localDatabase!,
-                                              branchId: _controller
-                                                      .branchContext
-                                                      ?.selected
-                                                      ?.id ??
-                                                  session.branchId ??
-                                                  'B1',
-                                              employeeId: session.userId,
-                                              isOwnerDevice: session.isOwner,
-                                              canExpense: session.permissions
-                                                  .can(PermissionFlag.canExpense),
-                                              canTransferCashbox:
-                                                  session.permissions.can(
-                                                      PermissionFlag
-                                                          .canTransferCashbox),
-                                              canPayout: session.permissions
-                                                  .can(PermissionFlag.canPayout),
-                                              printPreferences: _controller
-                                                  .printPreferences,
-                                            )
-                                      : effective == AppSection.reports &&
-                                              _controller.localDatabase != null
-                                          ? ReportsPage(
-                                              db: _controller.localDatabase!,
-                                              branchId: _controller
-                                                      .branchContext
-                                                      ?.selected
-                                                      ?.id ??
-                                                  session.branchId ??
-                                                  'B1',
-                                            )
-                                          : effective == AppSection.employees &&
-                                                  _controller.localDatabase !=
-                                                      null
-                                              ? EmployeesPage(
-                                                  db: _controller
-                                                      .localDatabase!,
-                                                  currentUserId: session.userId,
-                                                  isOwnerDevice:
-                                                      session.isOwner,
-                                                )
-                                              : effective == AppSection.settings &&
-                                                      _controller.localDatabase !=
-                                                          null
-                                                  ? SettingsPage(
-                                                      db: _controller
-                                                          .localDatabase!,
-                                                      branchId: _controller
-                                                              .branchContext
-                                                              ?.selected
-                                                              ?.id ??
-                                                          session.branchId ??
-                                                          'B1',
-                                                      employeeId:
-                                                          session.userId,
-                                                      isOwner:
-                                                          session.isOwner,
-                                                      printPreferences:
-                                                          _controller
-                                                              .printPreferences,
-                                                      onFactoryReset: _controller
-                                                          .factoryReset,
-                                                    )
-                                                  : _PlaceholderSection(
-                                                      route: selected,
-                                                    ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _confirmFullResync() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('إعادة مزامنة كاملة'),
-        content: const Text(
-          'سيُعاد قراءة كل البيانات من الخادم من جديد. العملية آمنة ولا تحذف '
-          'أي بيانات محلية، لكنها قد تستغرق وقتًا إذا كانت قاعدة البيانات كبيرة. '
-          'استخدمها إذا ظهرت كميات قديمة لا تتغير بعد المزامنة.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('متابعة'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await _controller.fullResync(tables: _controller.syncTables);
-    }
-  }
-
-  Future<void> _pickBackupDirectory() async {
-    final chosen = await getDirectoryPath(
-      initialDirectory: _controller.backupDirectory?.path,
-      confirmButtonText: 'حفظ النسخ هنا',
-      canCreateDirectories: true,
-    );
-    if (chosen != null && mounted) {
-      await _controller.selectBackupDirectory(Directory(chosen));
-    }
-  }
-
-  Future<void> _confirmRetryRejected() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('إعادة محاولة العمليات المرفوضة'),
-        content: const Text(
-          'ستُعاد محاولة رفع كل العمليات التي رفضها الخادم سابقًا. '
-          'العملية آمنة ولا تكرر أي مستند لأن الخادم يرفض التكرار بمعرّف العملية، '
-          'وستبقى العملية مرفوضة إن كان سبب الرفض قائمًا (وسيظهر السبب).',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('متابعة'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await _controller.retryRejectedAndSync(tables: _controller.syncTables);
-    }
-  }
-
-  Widget _buildDashboard(BuildContext context) {
-    final session = _controller.session;
-    final offline = _controller.offline;
-    final branch = _controller.branchContext?.selected;
-    final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        if (offline?.clockRollbackWarning == true) ...[
-          const _ClockWarning(),
-          const SizedBox(height: 12),
-        ],
-        _FoundationTile(
-          icon: Icons.storefront_outlined,
-          title: 'الفرع',
-          value: branch == null
-              ? (session?.branchId ?? 'غير محدد')
-              : '${branch.code} - ${branch.name}',
-        ),
-        _FoundationTile(
-          icon: Icons.person_outline,
-          title: 'الجلسة',
-          value: session == null
-              ? 'غير مسجل الدخول'
-              : (session.isOwner ? 'المالك' : 'موظف'),
-        ),
-        _FoundationTile(
-          icon: Icons.timer_outlined,
-          title: 'الوضع دون اتصال',
-          value: offline == null
-              ? 'غير متاح'
-              : (offline.expired
-                  ? 'انتهت الجلسة — يلزم الاتصال'
-                  : 'متبقي ${_formatDuration(offline.remaining)}'),
-        ),
-        _FoundationTile(
-          icon: Icons.sync,
-          title: 'المزامنة',
-          value: _controller.syncSummary ?? 'متوقفة',
-        ),
-        const _FoundationTile(
-          icon: Icons.storage_outlined,
-          title: 'قاعدة البيانات المحلية',
-          value: 'جاهزة',
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            ElevatedButton.icon(
-              onPressed: _controller.busy || !_controller.canSync
-                  ? null
-                  : () => _controller.runSync(
-                        tables: _controller.effectiveSyncTables,
-                      ),
-              icon: const Icon(Icons.sync),
-              label: const Text('مزامنة الآن'),
-            ),
-            OutlinedButton.icon(
-              onPressed: _controller.busy || !_controller.canSync
-                  ? null
-                  : _confirmFullResync,
-              icon: const Icon(Icons.restart_alt),
-              label: const Text('إعادة مزامنة كاملة'),
-            ),
-            OutlinedButton.icon(
-              onPressed: _controller.busy ? null : _confirmRetryRejected,
-              icon: const Icon(Icons.replay),
-              label: const Text('إعادة محاولة المرفوض'),
-            ),
-            if (session?.isOwner == true &&
-                _controller.localDatabase != null)
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SyncDiagnosticsPage(
-                        db: _controller.localDatabase!,
-                        syncEngine: _controller.sync,
-                        remoteRpc: _controller.remoteRpc,
-                        onSyncNow: () => _controller.runSync(
-                          tables: _controller.effectiveSyncTables,
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: AppSurfaceCard(
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.lock_outline_rounded,
+                              color: scheme.error,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                guard.reasonAr ?? 'غير مسموح',
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  );
-                },
-                icon: const Icon(Icons.troubleshoot),
-                label: const Text('تشخيص المزامنة'),
-              ),
-            OutlinedButton(
-              onPressed: _controller.busy ? null : _controller.signOut,
-              child: const Text('تسجيل الخروج'),
-            ),
-          ],
-        ),
-        if (_controller.syncProgress != null) ...[
-          const SizedBox(height: 12),
-          TweenAnimationBuilder<double>(
-            tween: Tween<double>(
-              begin: 0,
-              end: _controller.syncProgress!.fraction,
-            ),
-            duration: const Duration(milliseconds: 250),
-            builder: (context, value, _) =>
-                LinearProgressIndicator(value: value),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _controller.syncProgress!.label,
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-        if (_controller.error != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            _controller.error!,
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
-        ],
-        if (session != null && session.isOwner && _controller.canBackup) ...[
-          const SizedBox(height: 20),
-          _InfoCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('النسخ الاحتياطي والاستعادة',
-                    style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'وجهة الحفظ: ${_controller.backupDirectory?.path ?? 'المجلد الافتراضي'}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _controller.busy ? null : _pickBackupDirectory,
-                      icon: const Icon(Icons.folder_open_outlined),
-                      label: const Text('تغيير الوجهة'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _backupPassphrase,
-                  obscureText: true,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(
-                    labelText: 'عبارة استرداد النسخة الاحتياطية',
-                    border: OutlineInputBorder(),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    ElevatedButton.icon(
-                      onPressed: _controller.busy
-                          ? null
-                          : () => _controller
-                              .createBackup(_backupPassphrase.text),
-                      icon: const Icon(Icons.backup_outlined),
-                      label: const Text('نسخة احتياطية'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _controller.busy
-                          ? null
-                          : () => _controller
-                              .restoreLatestBackup(_backupPassphrase.text),
-                      icon: const Icon(Icons.restore),
-                      label: const Text('استعادة أحدث نسخة'),
-                    ),
-                  ],
-                ),
-                if (_controller.backupSummary != null) ...[
-                  const SizedBox(height: 8),
-                  Text(_controller.backupSummary!),
-                ],
-              ],
-            ),
-          ),
-        ],
-        if (_controller.localDatabase != null) ...[
-          const SizedBox(height: 20),
-          NotificationsPanel(
-            db: _controller.localDatabase!,
-            branchId: branch?.id ?? session?.branchId ?? 'B1',
-            ownerView: session?.isOwner ?? false,
-            databaseFile: _controller.localDatabaseFile,
-          ),
-        ],
+                )
+              : effective == AppSection.dashboard
+              ? DashboardView(
+                  controller: _controller,
+                  session: session,
+                  allowedRoutes: allowedRoutes,
+                  onNavigate: (section) => setState(() => _section = section),
+                )
+              : _buildSectionPage(context, effective, session, selected),
+        ),
       ],
     );
   }
 
-  static IconData _iconFor(AppSection section) => switch (section) {
-        AppSection.dashboard => Icons.dashboard_outlined,
-        AppSection.sales => Icons.point_of_sale_outlined,
-        AppSection.products => Icons.inventory_2_outlined,
-        AppSection.inventory => Icons.warehouse_outlined,
-        AppSection.purchases => Icons.shopping_cart_outlined,
-        AppSection.customers => Icons.people_outline,
-        AppSection.finance => Icons.account_balance_wallet_outlined,
-        AppSection.reports => Icons.bar_chart,
-        AppSection.employees => Icons.badge_outlined,
-        AppSection.settings => Icons.settings_outlined,
-      };
+  Widget _buildSectionPage(
+    BuildContext context,
+    AppSection effective,
+    AppSession session,
+    AppRouteDefinition selected,
+  ) {
+    final db = _controller.localDatabase;
+    final branchId =
+        _controller.branchContext?.selected?.id ?? session.branchId ?? 'B1';
+    if (db == null) return _PlaceholderSection(route: selected);
 
-  static String _formatDuration(Duration duration) {
-    final hours = duration.inHours;
-    final minutes = duration.inMinutes.remainder(60);
-    return '$hours س $minutes د';
+    return switch (effective) {
+      AppSection.sales => PosPage(
+        db: db,
+        branchId: branchId,
+        employeeId: session.userId,
+        isOwnerDevice: session.isOwner,
+        cart: _posCart,
+        printPreferences: _controller.printPreferences,
+        canCancelInvoice: session.permissions.can(
+          PermissionFlag.canCancelInvoice,
+        ),
+      ),
+      AppSection.products => ProductsPage(
+        db: db,
+        isOwner: session.isOwner,
+        rpc: _controller.remoteRpc,
+        branchId: branchId,
+      ),
+      AppSection.customers => PartiesPage(
+        db: db,
+        branchId: branchId,
+        employeeId: session.userId,
+        isOwnerDevice: session.isOwner,
+        canCancelInvoice: session.permissions.can(
+          PermissionFlag.canCancelInvoice,
+        ),
+        canPurchase: session.permissions.can(PermissionFlag.canPurchase),
+        printPreferences: _controller.printPreferences,
+      ),
+      AppSection.inventory => InventoryPage(
+        db: db,
+        branchId: branchId,
+        employeeId: session.userId,
+        isOwnerDevice: session.isOwner,
+        canInventoryOps: session.permissions.can(
+          PermissionFlag.canInventoryOps,
+        ),
+      ),
+      AppSection.purchases => PurchasesPage(
+        db: db,
+        branchId: branchId,
+        employeeId: session.userId,
+        isOwnerDevice: session.isOwner,
+        canPurchase: session.permissions.can(PermissionFlag.canPurchase),
+        printPreferences: _controller.printPreferences,
+      ),
+      AppSection.finance => TreasuryPage(
+        db: db,
+        branchId: branchId,
+        employeeId: session.userId,
+        isOwnerDevice: session.isOwner,
+        canExpense: session.permissions.can(PermissionFlag.canExpense),
+        canTransferCashbox: session.permissions.can(
+          PermissionFlag.canTransferCashbox,
+        ),
+        canPayout: session.permissions.can(PermissionFlag.canPayout),
+        printPreferences: _controller.printPreferences,
+      ),
+      AppSection.reports => ReportsPage(db: db, branchId: branchId),
+      AppSection.employees => EmployeesPage(
+        db: db,
+        currentUserId: session.userId,
+        isOwnerDevice: session.isOwner,
+      ),
+      AppSection.settings => SettingsPage(
+        db: db,
+        branchId: branchId,
+        employeeId: session.userId,
+        isOwner: session.isOwner,
+        printPreferences: _controller.printPreferences,
+        onFactoryReset: _controller.factoryReset,
+      ),
+      AppSection.dashboard => const SizedBox.shrink(),
+    };
+  }
+
+  static IconData _iconFor(AppSection section) => switch (section) {
+    AppSection.dashboard => Icons.space_dashboard_outlined,
+    AppSection.sales => Icons.point_of_sale_outlined,
+    AppSection.products => Icons.inventory_2_outlined,
+    AppSection.inventory => Icons.warehouse_outlined,
+    AppSection.purchases => Icons.shopping_cart_outlined,
+    AppSection.customers => Icons.people_outline,
+    AppSection.finance => Icons.account_balance_wallet_outlined,
+    AppSection.reports => Icons.bar_chart_rounded,
+    AppSection.employees => Icons.badge_outlined,
+    AppSection.settings => Icons.settings_outlined,
+  };
+}
+
+class _ConnectionPill extends StatelessWidget {
+  const _ConnectionPill({required this.isOnline});
+
+  final bool isOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: isOnline
+                  ? const Color(0xFF86EFAC)
+                  : const Color(0xFFFDE68A),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            isOnline ? 'متصل' : 'غير متصل',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AuthBrandPanel extends StatelessWidget {
+  const _AuthBrandPanel({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    const features = [
+      (Icons.point_of_sale_rounded, 'بيع سريع وإصدار فواتير حتى دون اتصال'),
+      (Icons.inventory_2_outlined, 'مخزون ومشتريات وخزينة بدقة عالية'),
+      (Icons.sync_rounded, 'مزامنة آمنة بين الفروع مع نسخ احتياطي مشفّر'),
+    ];
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [scheme.primary, const Color(0xFF0A5C4B)],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.primary.withValues(alpha: 0.22),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            PositionedDirectional(top: -70, start: -50, child: _circle(190)),
+            PositionedDirectional(bottom: -90, end: -60, child: _circle(230)),
+            Padding(
+              padding: EdgeInsets.all(compact ? 20 : 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.22),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.storefront_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'نظام متكامل لإدارة متجرك',
+                    style:
+                        (compact
+                                ? theme.textTheme.headlineSmall
+                                : theme.textTheme.headlineMedium)
+                            ?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              height: 1.25,
+                            ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'المصادقة، الصلاحيات، الفروع، قاعدة البيانات المحلية، ومحرك المزامنة.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      height: 1.5,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 18 : 24),
+                  for (final feature in features) ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            feature.$1,
+                            color: Colors.white,
+                            size: 17,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              feature.$2,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.95),
+                                fontWeight: FontWeight.w600,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _circle(double size) => IgnorePointer(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.055),
+        shape: BoxShape.circle,
+      ),
+    ),
+  );
+}
+
+class _SignedOutStatusCard extends StatelessWidget {
+  const _SignedOutStatusCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    const tiles = [
+      (Icons.storefront_outlined, 'الفرع', 'غير محدد'),
+      (Icons.person_outline_rounded, 'الجلسة', 'غير مسجل الدخول'),
+      (Icons.timer_outlined, 'الوضع دون اتصال', 'غير متاح'),
+      (Icons.sync_rounded, 'المزامنة', 'متوقفة'),
+      (Icons.storage_outlined, 'قاعدة البيانات المحلية', 'جاهزة'),
+    ];
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.monitor_heart_outlined,
+                size: 18,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'حالة النظام',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 300 ? 2 : 1;
+              const spacing = 10.0;
+              final itemWidth =
+                  (constraints.maxWidth - spacing * (columns - 1)) / columns;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: [
+                  for (final tile in tiles)
+                    SizedBox(
+                      width: itemWidth,
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(
+                              alpha: 0.55,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: scheme.primary.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Icon(
+                                tile.$1,
+                                size: 17,
+                                color: scheme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    tile.$2,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    tile.$3,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -711,21 +947,97 @@ class _BranchSelector extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final selected = branchContext.selected;
-    return DropdownButton<String>(
-      value: selected?.id,
-      underline: const SizedBox.shrink(),
-      items: [
-        for (final branch in branchContext.branches)
-          DropdownMenuItem(
-            value: branch.id,
-            child: Text('${branch.code} - ${branch.name}'),
-          ),
-      ],
-      onChanged: branchContext.canSwitchBranch
-          ? (value) {
-              if (value != null) controller.selectBranch(value);
-            }
-          : null,
+    if (selected == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).width < 760;
+    final canSwitch =
+        branchContext.canSwitchBranch && branchContext.branches.length > 1;
+    final label = '${selected.code} - ${selected.name}';
+
+    return Container(
+      padding: EdgeInsetsDirectional.only(start: 10, end: canSwitch ? 4 : 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.storefront_outlined, size: 16, color: Colors.white),
+          const SizedBox(width: 6),
+          if (canSwitch)
+            SizedBox(
+              width: compact ? 118 : 190,
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: selected.id,
+                  isDense: true,
+                  isExpanded: true,
+                  icon: const Icon(
+                    Icons.expand_more_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  dropdownColor: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  selectedItemBuilder: (context) => [
+                    for (final branch in branchContext.branches)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          '${branch.code} - ${branch.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                  items: [
+                    for (final branch in branchContext.branches)
+                      DropdownMenuItem(
+                        value: branch.id,
+                        child: Text(
+                          '${branch.code} - ${branch.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) controller.selectBranch(value);
+                  },
+                ),
+              ),
+            )
+          else
+            Tooltip(
+              message: 'فرع العمل الحالي',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: compact ? 130 : 210),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -737,81 +1049,44 @@ class _PlaceholderSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.construction_outlined,
-              size: 48, color: MkdTheme.seed),
-          const SizedBox(height: 12),
-          Text(route.titleAr, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 4),
-          const Text('قيد الإنشاء'),
-        ],
-      ),
-    );
-  }
-}
-
-class _ClockWarning extends StatelessWidget {
-  const _ClockWarning();
-
-  @override
-  Widget build(BuildContext context) {
-    return _InfoCard(
-      child: Text(
-        'تحذير: ساعة الجهاز متأخرة عن آخر وقت معروف. يتم استخدام الوقت المحمي، ولن يتم تعديل التواريخ المطبوعة.',
-        style: const TextStyle(color: MkdTheme.warning),
-      ),
-    );
-  }
-}
-
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Padding(padding: const EdgeInsets.all(16), child: child),
-    );
-  }
-}
-
-class _FoundationTile extends StatelessWidget {
-  const _FoundationTile({
-    required this.icon,
-    required this.title,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String title;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        child: ListTile(
-          leading: Icon(icon, color: MkdTheme.seed),
-          title: Text(title),
-          trailing: Text(value, style: theme.textTheme.labelLarge),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: AppSurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: MkdTheme.seed.withValues(alpha: 0.10),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.construction_outlined,
+                  size: 32,
+                  color: MkdTheme.seed,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                route.titleAr,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'قيد الإنشاء',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
