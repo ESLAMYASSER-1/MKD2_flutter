@@ -323,10 +323,15 @@ class Phase1ArabicPdfGenerator {
     double fontSize = 10,
     bool boldValue = false,
   }) {
-    final labelStyle = pw.TextStyle(font: regularFont, fontSize: fontSize);
+    final labelStyle = pw.TextStyle(
+      font: boldFont,
+      fontSize: fontSize,
+      color: PdfColors.black,
+    );
     final valueStyle = pw.TextStyle(
       font: boldValue ? boldFont : regularFont,
       fontSize: fontSize,
+      color: PdfColors.black,
     );
     return pw.Row(
       mainAxisSize: pw.MainAxisSize.min,
@@ -347,7 +352,12 @@ class Phase1ArabicPdfGenerator {
   pw.Widget _ltrText(String text, {pw.TextStyle? style, pw.TextAlign? align}) {
     return pw.Directionality(
       textDirection: pw.TextDirection.ltr,
-      child: pw.Text(text, style: style, textAlign: align),
+      child: pw.Text(
+        text,
+        style: style?.copyWith(color: PdfColors.black) ??
+            pw.TextStyle(color: PdfColors.black),
+        textAlign: align,
+      ),
     );
   }
 
@@ -362,18 +372,23 @@ class Phase1ArabicPdfGenerator {
   }) async {
     bool show(String columnId) => !hiddenColumns.contains(columnId);
     final doc = into ?? pw.Document(theme: _theme);
-    // A5 (and narrower) needs tighter margins and smaller type: the A4 metrics
-    // look oversized and crowd the table on a half-size sheet.
+    // A5/A6 need proportionally smaller type, margins and spacing so the
+    // printed invoice keeps the same visual scale as the A4/Letter layout.
     final compact = pageFormat.width < 500;
-    final margin = compact ? 14.0 : 24.0;
-    final bodyFont = compact ? 8.5 : 10.0;
-    final titleFont = compact ? 13.0 : 16.0;
-    final storeFont = compact ? 14.0 : 18.0;
-    final cellPadding = compact ? 3.5 : 6.0;
-    final summaryWidth = compact ? 170.0 : 220.0;
-    final summaryPadding = compact ? 6.0 : 10.0;
-    final summaryFont = compact ? 9.0 : 10.0;
-    final footerFont = compact ? 8.0 : 10.0;
+    final double scale = pageFormat.width >= 500
+        ? 1.0
+        : pageFormat.width >= 360
+            ? 0.75 // A5
+            : 0.58; // A6
+    final margin = scale == 1.0 ? 24.0 : (scale >= 0.7 ? 12.0 : 8.0);
+    final bodyFont = 10.0 * scale;
+    final titleFont = 16.0 * scale;
+    final storeFont = 18.0 * scale;
+    final cellPadding = scale == 1.0 ? 6.0 : (scale >= 0.7 ? 3.0 : 2.0);
+    final summaryWidth = scale == 1.0 ? 220.0 : (scale >= 0.7 ? 160.0 : 120.0);
+    final summaryPadding = 10.0 * scale;
+    final summaryFont = 10.0 * scale;
+    final footerFont = 10.0 * scale;
 
     doc.addPage(
       pw.MultiPage(
@@ -388,11 +403,11 @@ class Phase1ArabicPdfGenerator {
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
                 if (data.isReprint) ...[
-                  _reprintBanner(data, fontSize: compact ? 10 : 12),
+                  _reprintBanner(data, fontSize: 12.0 * scale),
                   pw.SizedBox(height: 6),
                 ],
                 if (data.isCancelled) ...[
-                  _cancelledBanner(fontSize: compact ? 10 : 12),
+                  _cancelledBanner(fontSize: 12.0 * scale),
                   pw.SizedBox(height: 6),
                 ],
                 pw.Row(
@@ -411,7 +426,11 @@ class Phase1ArabicPdfGenerator {
                         ),
                         pw.Text(
                           'الفرع: ${data.branchName}',
-                          style: pw.TextStyle(fontSize: bodyFont),
+                          style: pw.TextStyle(
+                            font: boldFont,
+                            fontSize: bodyFont,
+                            color: PdfColors.black,
+                          ),
                         ),
                       ],
                     ),
@@ -440,19 +459,27 @@ class Phase1ArabicPdfGenerator {
                   ],
                 ),
                 pw.SizedBox(height: compact ? 6 : 10),
-                pw.Divider(),
+                pw.Divider(color: PdfColors.black, thickness: 0.9),
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     if (show('customer'))
                       pw.Text(
                         'العميل: ${data.customerName}',
-                        style: pw.TextStyle(fontSize: bodyFont),
+                        style: pw.TextStyle(
+                          font: boldFont,
+                          fontSize: bodyFont,
+                          color: PdfColors.black,
+                        ),
                       ),
                     if (show('employee'))
                       pw.Text(
                         'الموظف: ${data.employeeName}',
-                        style: pw.TextStyle(fontSize: bodyFont),
+                        style: pw.TextStyle(
+                          font: boldFont,
+                          fontSize: bodyFont,
+                          color: PdfColors.black,
+                        ),
                       ),
                   ],
                 ),
@@ -461,7 +488,11 @@ class Phase1ArabicPdfGenerator {
                     padding: const pw.EdgeInsets.only(top: 2),
                     child: pw.Text(
                       label,
-                      style: pw.TextStyle(fontSize: bodyFont),
+                      style: pw.TextStyle(
+                        font: boldFont,
+                        fontSize: bodyFont,
+                        color: PdfColors.black,
+                      ),
                     ),
                   ),
                 if (data.referenceNote != null)
@@ -469,7 +500,11 @@ class Phase1ArabicPdfGenerator {
                     padding: const pw.EdgeInsets.only(top: 2),
                     child: pw.Text(
                       data.referenceNote!,
-                      style: pw.TextStyle(fontSize: bodyFont),
+                      style: pw.TextStyle(
+                        font: boldFont,
+                        fontSize: bodyFont,
+                        color: PdfColors.black,
+                      ),
                     ),
                   ),
                 pw.SizedBox(height: compact ? 6 : 10),
@@ -501,7 +536,7 @@ class Phase1ArabicPdfGenerator {
           return pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
-              pw.Divider(),
+              pw.Divider(color: PdfColors.black, thickness: 0.9),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
@@ -541,7 +576,11 @@ class Phase1ArabicPdfGenerator {
                     ),
                     pw.Text(
                       formatAmount(service.amountPiasters),
-                      style: pw.TextStyle(fontSize: bodyFont),
+                      style: pw.TextStyle(
+                        font: boldFont,
+                        fontSize: bodyFont,
+                        color: PdfColors.black,
+                      ),
                     ),
                   ],
                 ),
@@ -554,7 +593,8 @@ class Phase1ArabicPdfGenerator {
               width: summaryWidth,
               padding: pw.EdgeInsets.all(summaryPadding),
               decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.grey400),
+                color: PdfColors.white,
+                border: pw.Border.all(color: PdfColors.black, width: 0.9),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -575,7 +615,7 @@ class Phase1ArabicPdfGenerator {
                       formatAmount(data.servicesTotalPiasters),
                       fontSize: summaryFont,
                     ),
-                  pw.Divider(),
+                  pw.Divider(color: PdfColors.black, thickness: 0.9),
                   _summaryRow(
                     data.totalLabel,
                     formatAmount(data.totalPiasters),
@@ -616,13 +656,21 @@ class Phase1ArabicPdfGenerator {
     required double bodyFont,
     required double cellPadding,
   }) {
-    final style = pw.TextStyle(fontSize: bodyFont);
+    final style = pw.TextStyle(
+      fontSize: bodyFont,
+      color: PdfColors.black,
+    );
+    final boldStyle = pw.TextStyle(
+      font: boldFont,
+      fontSize: bodyFont,
+      color: PdfColors.black,
+    );
     final columns = <(String, pw.Widget Function(int), double)>[
       if (show('line_total'))
         (
           'الإجمالي',
           (i) => pw.Text(formatAmount(data.lines[i].lineTotalPiasters),
-              style: style),
+              style: boldStyle),
           1.2,
         ),
       if (show('discount'))
@@ -652,7 +700,7 @@ class Phase1ArabicPdfGenerator {
         ),
       (
         'الصنف',
-        (i) => pw.Text(data.lines[i].name, style: style),
+        (i) => pw.Text(data.lines[i].name, style: boldStyle),
         2.8,
       ),
       if (show('warranty'))
@@ -680,7 +728,7 @@ class Phase1ArabicPdfGenerator {
         ),
     ];
     return pw.Table(
-      border: pw.TableBorder.all(color: PdfColors.grey400),
+      border: pw.TableBorder.all(color: PdfColors.black, width: 0.7),
       columnWidths: {
         for (var c = 0; c < columns.length; c++)
           c: pw.FlexColumnWidth(columns[c].$3),
@@ -688,7 +736,7 @@ class Phase1ArabicPdfGenerator {
       children: [
         pw.TableRow(
           repeat: true,
-          decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+          decoration: const pw.BoxDecoration(color: PdfColors.grey300),
           children: [
             for (final column in columns)
               _tableHeader(
@@ -718,7 +766,11 @@ class Phase1ArabicPdfGenerator {
       padding: pw.EdgeInsets.all(padding),
       child: pw.Text(
         text,
-        style: pw.TextStyle(font: boldFont, fontSize: fontSize),
+        style: pw.TextStyle(
+          font: boldFont,
+          fontSize: fontSize,
+          color: PdfColors.black,
+        ),
         textAlign: pw.TextAlign.right,
       ),
     );
@@ -779,7 +831,11 @@ class Phase1ArabicPdfGenerator {
                 pw.Center(
                   child: pw.Text(
                     'فرع: ${data.branchName}',
-                    style: pw.TextStyle(fontSize: baseSize),
+                    style: pw.TextStyle(
+                      font: boldFont,
+                      fontSize: baseSize,
+                      color: PdfColors.black,
+                    ),
                   ),
                 ),
                 pw.Center(
@@ -788,7 +844,7 @@ class Phase1ArabicPdfGenerator {
                     style: pw.TextStyle(font: boldFont, fontSize: baseSize),
                   ),
                 ),
-                pw.Divider(thickness: 0.5),
+                pw.Divider(color: PdfColors.black, thickness: 0.9),
                 pw.Align(
                   alignment: pw.Alignment.centerRight,
                   child: _rtlLabelLtrValue('رقم:', data.invoiceNumber, fontSize: baseSize),
@@ -806,10 +862,17 @@ class Phase1ArabicPdfGenerator {
                     ),
                   ),
                 if (show('customer'))
-                  pw.Text('العميل: ${data.customerName}', style: pw.TextStyle(fontSize: baseSize)),
+                  pw.Text(
+                    'العميل: ${data.customerName}',
+                    style: pw.TextStyle(
+                      font: boldFont,
+                      fontSize: baseSize,
+                      color: PdfColors.black,
+                    ),
+                  ),
                 for (final label in data.balanceLabels)
                   pw.Text(label, style: pw.TextStyle(fontSize: baseSize)),
-                pw.Divider(thickness: 0.5),
+                pw.Divider(color: PdfColors.black, thickness: 0.9),
                 for (var i = 0; i < data.lines.length; i++) ...[
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -883,7 +946,7 @@ class Phase1ArabicPdfGenerator {
                       ],
                     ),
                 ],
-                pw.Divider(thickness: 0.5),
+                pw.Divider(color: PdfColors.black, thickness: 0.9),
                 if (data.servicesTotalPiasters > 0)
                   _summaryRow('الخدمات', formatAmount(data.servicesTotalPiasters),
                       fontSize: baseSize),
@@ -969,7 +1032,11 @@ class Phase1ArabicPdfGenerator {
                       ),
                       pw.Text(
                         'الفرع: ${data.branchName}',
-                        style: pw.TextStyle(fontSize: base),
+                        style: pw.TextStyle(
+                          font: boldFont,
+                          fontSize: base,
+                          color: PdfColors.black,
+                        ),
                       ),
                     ],
                   ),
@@ -998,18 +1065,26 @@ class Phase1ArabicPdfGenerator {
                 ],
               ),
               pw.SizedBox(height: 12),
-              pw.Divider(),
+              pw.Divider(color: PdfColors.black, thickness: 0.9),
               pw.SizedBox(height: 8),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
                     '${data.partyCaption}: ${data.customerName}',
-                    style: pw.TextStyle(fontSize: base),
+                    style: pw.TextStyle(
+                      font: boldFont,
+                      fontSize: base,
+                      color: PdfColors.black,
+                    ),
                   ),
                   pw.Text(
                     'الموظف: ${data.employeeName}',
-                    style: pw.TextStyle(fontSize: base),
+                    style: pw.TextStyle(
+                      font: boldFont,
+                      fontSize: base,
+                      color: PdfColors.black,
+                    ),
                   ),
                 ],
               ),
@@ -1017,7 +1092,8 @@ class Phase1ArabicPdfGenerator {
               pw.Container(
                 padding: pw.EdgeInsets.all(compact ? 8 : 12),
                 decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey400),
+                  color: PdfColors.white,
+                  border: pw.Border.all(color: PdfColors.black, width: 0.9),
                 ),
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1130,7 +1206,11 @@ class Phase1ArabicPdfGenerator {
               pw.Center(
                 child: pw.Text(
                   'فرع: ${data.branchName}',
-                  style: pw.TextStyle(fontSize: baseSize),
+                  style: pw.TextStyle(
+                    font: boldFont,
+                    fontSize: baseSize,
+                    color: PdfColors.black,
+                  ),
                 ),
               ),
               pw.Center(
@@ -1139,7 +1219,7 @@ class Phase1ArabicPdfGenerator {
                   style: pw.TextStyle(font: boldFont, fontSize: baseSize + 1),
                 ),
               ),
-              pw.Divider(thickness: 0.5),
+              pw.Divider(color: PdfColors.black, thickness: 0.9),
               pw.Align(
                 alignment: pw.Alignment.centerRight,
                 child: _rtlLabelLtrValue('رقم الوصل:', data.receiptNumber,
@@ -1151,10 +1231,18 @@ class Phase1ArabicPdfGenerator {
                     fontSize: baseSize),
               ),
               pw.Text('${data.partyCaption}: ${data.customerName}',
-                  style: pw.TextStyle(fontSize: baseSize)),
+                  style: pw.TextStyle(
+                    font: boldFont,
+                    fontSize: baseSize,
+                    color: PdfColors.black,
+                  )),
               pw.Text('الموظف: ${data.employeeName}',
-                  style: pw.TextStyle(fontSize: baseSize)),
-              pw.Divider(thickness: 0.5),
+                  style: pw.TextStyle(
+                    font: boldFont,
+                    fontSize: baseSize,
+                    color: PdfColors.black,
+                  )),
+              pw.Divider(color: PdfColors.black, thickness: 0.9),
               _summaryRow(data.amountLabel, formatEgp(data.amountPiasters),
                   bold: true, fontSize: baseSize + 1),
               if (data.showAllocated)
@@ -1298,7 +1386,7 @@ class Phase1ArabicPdfGenerator {
               ],
             ),
           ),
-          pw.Divider(),
+          pw.Divider(color: PdfColors.black, thickness: 0.9),
           if (data.metrics.isNotEmpty)
             rtl(
               pw.Wrap(
@@ -1416,15 +1504,21 @@ class Phase1ArabicPdfGenerator {
     bool bold = false,
     double fontSize = 10,
   }) {
-    final style = pw.TextStyle(
+    final labelStyle = pw.TextStyle(
       font: bold ? boldFont : regularFont,
       fontSize: fontSize,
+      color: PdfColors.black,
+    );
+    final valueStyle = pw.TextStyle(
+      font: boldFont,
+      fontSize: fontSize,
+      color: PdfColors.black,
     );
     return pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
-        pw.Text(label, style: style),
-        pw.Text(value, style: style),
+        pw.Text(label, style: labelStyle),
+        pw.Text(value, style: valueStyle),
       ],
     );
   }
