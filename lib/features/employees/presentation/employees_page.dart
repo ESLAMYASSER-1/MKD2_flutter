@@ -89,42 +89,113 @@ class _EmployeesPageState extends State<EmployeesPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final branchNames = {
       for (final branch in _branches)
         branch.id: '${branch.code} - ${branch.name}',
     };
+    final activeCount = _rows.where((e) => e.isActive).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  onChanged: (_) => _load(),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'بحث بالاسم أو اسم المستخدم أو الدور',
-                    border: OutlineInputBorder(),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: [scheme.primary, const Color(0xFF0A5C4B)],
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.badge_outlined, color: Colors.white),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'الموظفون والصلاحيات',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'إجمالي: ${_rows.length} • نشط: $activeCount',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                IconButton(
+                  tooltip: 'تحديث',
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: TextField(
+            controller: _search,
+            onChanged: (_) {
+              setState(() {});
+              _load();
+            },
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'بحث بالاسم أو اسم المستخدم أو الدور',
+              filled: true,
+              fillColor: scheme.surfaceContainerLow,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 8),
-              IconButton(
-                tooltip: 'تحديث',
-                icon: const Icon(Icons.refresh),
-                onPressed: _load,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.9),
+                ),
               ),
-            ],
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'مسح البحث',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _search.clear();
+                        setState(() {});
+                        _load();
+                      },
+                    ),
+            ),
           ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
             'إنشاء حسابات الموظفين أو حذفها يتم عبر الخادم. هنا تعدّل الصلاحيات والفرع والرمز الخاص بهذا الجهاز.',
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -132,7 +203,13 @@ class _EmployeesPageState extends State<EmployeesPage> {
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _rows.isEmpty
-              ? const Center(child: Text('لا يوجد موظفون مطابقون.'))
+              ? Center(
+                  child: Text(
+                    _search.text.trim().isEmpty
+                        ? 'لا يوجد موظفون.'
+                        : 'لا يوجد موظفون مطابقون.',
+                  ),
+                )
               : ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: _rows.length,

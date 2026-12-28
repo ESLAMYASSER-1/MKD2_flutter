@@ -54,13 +54,14 @@ class _QuotationsPageState extends State<QuotationsPage> {
   }
 
   Future<void> _loadLookups() async {
-    final products = await (widget.db.select(widget.db.localProducts)
-          ..where((t) => t.isActive.equals(true))
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
-    final customers = await (widget.db.select(widget.db.localCustomers)
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
+    final products =
+        await (widget.db.select(widget.db.localProducts)
+              ..where((t) => t.isActive.equals(true))
+              ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+            .get();
+    final customers = await (widget.db.select(
+      widget.db.localCustomers,
+    )..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
     if (!mounted) return;
     setState(() {
       _products = products;
@@ -117,11 +118,11 @@ class _QuotationsPageState extends State<QuotationsPage> {
   }
 
   static String _statusLabel(String status) => switch (status) {
-        'open' => 'مفتوح',
-        'converted' => 'محوّل',
-        'cancelled' => 'ملغي',
-        _ => status,
-      };
+    'open' => 'مفتوح',
+    'converted' => 'محوّل',
+    'cancelled' => 'ملغي',
+    _ => status,
+  };
 
   static String _dateLabel(DateTime? value) =>
       value == null ? '' : value.toLocal().toString().split('.').first;
@@ -140,9 +141,8 @@ class _QuotationsPageState extends State<QuotationsPage> {
     if (created == true && mounted) {
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم حفظ عرض السعر.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('تم حفظ عرض السعر.')));
     }
   }
 
@@ -213,15 +213,15 @@ class _QuotationsPageState extends State<QuotationsPage> {
       await _load();
     } on Failure catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('عروض الأسعار'),
@@ -237,17 +237,103 @@ class _QuotationsPageState extends State<QuotationsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [scheme.primary, const Color(0xFF0A5C4B)],
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.request_quote_outlined,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'عروض الأسعار',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'إجمالي العروض: ${_rows.length}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _create,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: scheme.primary,
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('عرض سعر جديد'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _search,
-                    onChanged: (_) => _load(),
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
+                    onChanged: (_) {
+                      setState(() {});
+                      _load();
+                    },
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search_rounded),
                       hintText: 'بحث برقم العرض أو اسم العميل أو الهاتف',
-                      border: OutlineInputBorder(),
+                      filled: true,
+                      fillColor: scheme.surfaceContainerLow,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: scheme.outlineVariant.withValues(alpha: 0.9),
+                        ),
+                      ),
+                      suffixIcon: _search.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'مسح البحث',
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () {
+                                _search.clear();
+                                setState(() {});
+                                _load();
+                              },
+                            ),
                     ),
                   ),
                 ),
@@ -256,9 +342,13 @@ class _QuotationsPageState extends State<QuotationsPage> {
                   width: 180,
                   child: DropdownButtonFormField<String>(
                     initialValue: _status,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'الحالة',
-                      border: OutlineInputBorder(),
+                      filled: true,
+                      fillColor: scheme.surfaceContainerLow,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     items: const [
                       DropdownMenuItem(value: '', child: Text('الكل')),
@@ -267,22 +357,13 @@ class _QuotationsPageState extends State<QuotationsPage> {
                         value: 'converted',
                         child: Text('محوّل'),
                       ),
-                      DropdownMenuItem(
-                        value: 'cancelled',
-                        child: Text('ملغي'),
-                      ),
+                      DropdownMenuItem(value: 'cancelled', child: Text('ملغي')),
                     ],
                     onChanged: (value) {
                       setState(() => _status = value ?? '');
                       _load();
                     },
                   ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: _create,
-                  icon: const Icon(Icons.add),
-                  label: const Text('عرض سعر جديد'),
                 ),
               ],
             ),
@@ -299,52 +380,70 @@ class _QuotationsPageState extends State<QuotationsPage> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _rows.isEmpty
-                    ? const Center(child: Text('لا توجد عروض أسعار مطابقة.'))
-                    : ListView.separated(
-                        itemCount: _rows.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final row = _rows[index];
-                          final isOpen = row.status == 'open';
-                          return ListTile(
-                            leading: Icon(
-                              row.status == 'converted'
-                                  ? Icons.receipt_long_outlined
-                                  : row.status == 'cancelled'
-                                      ? Icons.block_outlined
-                                      : Icons.request_quote_outlined,
-                              color: row.status == 'cancelled'
-                                  ? theme.colorScheme.error
-                                  : null,
-                            ),
-                            title: Text(
-                              '${row.quoteNumber ?? row.id} • ${_partyLabel(row)}',
-                            ),
-                            subtitle: Text(
-                              '${_statusLabel(row.status)} • '
-                              'الإجمالي ${formatEgp(row.totalPiasters)}'
-                              '${row.validUntil == null ? '' : ' • صالح حتى ${_dateLabel(row.validUntil)}'}',
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (isOpen)
-                                  IconButton(
-                                    tooltip: 'تحويل إلى فاتورة',
-                                    icon: const Icon(Icons.sync_alt),
-                                    onPressed: () => _convert(row),
-                                  ),
-                                if (isOpen)
-                                  IconButton(
-                                    tooltip: 'إلغاء العرض',
-                                    icon: const Icon(Icons.cancel_outlined),
-                                    onPressed: () => _cancel(row),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.request_quote_outlined,
+                          size: 40,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          (_search.text.trim().isEmpty && _status.isEmpty)
+                              ? 'لا توجد عروض أسعار بعد.'
+                              : 'لا توجد عروض أسعار مطابقة.',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: _rows.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final row = _rows[index];
+                      final isOpen = row.status == 'open';
+                      return ListTile(
+                        leading: Icon(
+                          row.status == 'converted'
+                              ? Icons.receipt_long_outlined
+                              : row.status == 'cancelled'
+                              ? Icons.block_outlined
+                              : Icons.request_quote_outlined,
+                          color: row.status == 'cancelled'
+                              ? theme.colorScheme.error
+                              : null,
+                        ),
+                        title: Text(
+                          '${row.quoteNumber ?? row.id} • ${_partyLabel(row)}',
+                        ),
+                        subtitle: Text(
+                          '${_statusLabel(row.status)} • '
+                          'الإجمالي ${formatEgp(row.totalPiasters)}'
+                          '${row.validUntil == null ? '' : ' • صالح حتى ${_dateLabel(row.validUntil)}'}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isOpen)
+                              IconButton(
+                                tooltip: 'تحويل إلى فاتورة',
+                                icon: const Icon(Icons.sync_alt),
+                                onPressed: () => _convert(row),
+                              ),
+                            if (isOpen)
+                              IconButton(
+                                tooltip: 'إلغاء العرض',
+                                icon: const Icon(Icons.cancel_outlined),
+                                onPressed: () => _cancel(row),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -370,8 +469,7 @@ class _QuotationEditorDialog extends StatefulWidget {
   final String employeeId;
 
   @override
-  State<_QuotationEditorDialog> createState() =>
-      _QuotationEditorDialogState();
+  State<_QuotationEditorDialog> createState() => _QuotationEditorDialogState();
 }
 
 class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
@@ -418,10 +516,10 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
   }
 
   int get _discountPiasters => resolveDiscountPiasters(
-        text: _discount.text,
-        mode: _discountMode,
-        basePiasters: _subtotal,
-      );
+    text: _discount.text,
+    mode: _discountMode,
+    basePiasters: _subtotal,
+  );
 
   int get _total {
     final afterDiscount = _subtotal - _discountPiasters;
@@ -451,10 +549,9 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
     setState(() {
       _contractor = value;
       for (final line in _lines) {
-        final price =
-            value && line.product.contractorPricePiasters > 0
-                ? line.product.contractorPricePiasters
-                : line.product.sellingPricePiasters;
+        final price = value && line.product.contractorPricePiasters > 0
+            ? line.product.contractorPricePiasters
+            : line.product.sellingPricePiasters;
         line.price.text = (price / 100).toStringAsFixed(2);
       }
     });
@@ -470,8 +567,8 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
       _error = null;
     });
     try {
-      final quoteNumber =
-          await WorkstationDocumentNumbers(widget.service.db).nextNumber('QT');
+      final quoteNumber = await WorkstationDocumentNumbers(widget.service.db)
+          .nextNumber('QT');
       await widget.service.createQuotation(
         QuotationRequest(
           quotationId: const Uuid().v4(),
@@ -480,10 +577,8 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
           branchId: widget.branchId,
           employeeId: widget.employeeId,
           customerId: _customerId,
-          walkInName:
-              _customerId == null ? _walkInName.text.trim() : null,
-          walkInPhone:
-              _customerId == null ? _walkInPhone.text.trim() : null,
+          walkInName: _customerId == null ? _walkInName.text.trim() : null,
+          walkInPhone: _customerId == null ? _walkInPhone.text.trim() : null,
           isContractorPrice: _contractor,
           discountPiasters: _discountPiasters,
           validityDays: int.tryParse(_validity.text.trim()) ?? 14,
@@ -517,12 +612,12 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
     final filtered = query.isEmpty
         ? widget.products
         : widget.products
-            .where(
-              (product) =>
-                  product.name.contains(query) ||
-                  product.code.contains(query),
-            )
-            .toList();
+              .where(
+                (product) =>
+                    product.name.contains(query) ||
+                    product.code.contains(query),
+              )
+              .toList();
     return AlertDialog(
       title: const Text('عرض سعر جديد'),
       content: SizedBox(
@@ -552,8 +647,9 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
                         ),
                     ],
                     onChanged: (value) => setState(
-                      () => _customerId =
-                          value == null || value.isEmpty ? null : value,
+                      () => _customerId = value == null || value.isEmpty
+                          ? null
+                          : value,
                     ),
                   ),
                 ),
@@ -595,7 +691,9 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
                         Expanded(
                           child: _lines.isEmpty
                               ? const Center(
-                                  child: Text('أضف أصنافاً من القائمة المجاورة.'),
+                                  child: Text(
+                                    'أضف أصنافاً من القائمة المجاورة.',
+                                  ),
                                 )
                               : ListView.separated(
                                   itemCount: _lines.length,
@@ -604,8 +702,9 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
                                   itemBuilder: (context, index) {
                                     final line = _lines[index];
                                     return Padding(
-                                      padding:
-                                          const EdgeInsets.symmetric(vertical: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 4,
+                                      ),
                                       child: Row(
                                         children: [
                                           Expanded(
@@ -615,8 +714,10 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
                                           Expanded(
                                             child: TextField(
                                               controller: line.qty,
-                                              keyboardType: const TextInputType
-                                                  .numberWithOptions(decimal: true),
+                                              keyboardType:
+                                                  const TextInputType.numberWithOptions(
+                                                    decimal: true,
+                                                  ),
                                               decoration: const InputDecoration(
                                                 labelText: 'الكمية',
                                                 isDense: true,
@@ -628,8 +729,10 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
                                           Expanded(
                                             child: TextField(
                                               controller: line.price,
-                                              keyboardType: const TextInputType
-                                                  .numberWithOptions(decimal: true),
+                                              keyboardType:
+                                                  const TextInputType.numberWithOptions(
+                                                    decimal: true,
+                                                  ),
                                               decoration: const InputDecoration(
                                                 labelText: 'السعر (جنيه)',
                                                 isDense: true,
@@ -737,10 +840,7 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
             ],
           ],
         ),
@@ -766,13 +866,11 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
 }
 
 class _DraftQuotationLine {
-  _DraftQuotationLine({
-    required this.product,
-    required int pricePiasters,
-  })  : qty = TextEditingController(text: '1'),
-        price = TextEditingController(
-          text: (pricePiasters / 100).toStringAsFixed(2),
-        );
+  _DraftQuotationLine({required this.product, required int pricePiasters})
+    : qty = TextEditingController(text: '1'),
+      price = TextEditingController(
+        text: (pricePiasters / 100).toStringAsFixed(2),
+      );
 
   final LocalProduct product;
   final TextEditingController qty;
@@ -873,8 +971,9 @@ class _ConvertQuotationDialogState extends State<_ConvertQuotationDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _paid,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
                 labelText: 'المدفوع (جنيه)',
                 border: OutlineInputBorder(),
@@ -891,10 +990,7 @@ class _ConvertQuotationDialogState extends State<_ConvertQuotationDialog> {
                 DropdownMenuItem(value: 'cash', child: Text('نقدي')),
                 DropdownMenuItem(value: 'card', child: Text('بطاقة')),
                 DropdownMenuItem(value: 'instapay', child: Text('إنستاباي')),
-                DropdownMenuItem(
-                  value: 'mobile_wallet',
-                  child: Text('محفظة'),
-                ),
+                DropdownMenuItem(value: 'mobile_wallet', child: Text('محفظة')),
                 DropdownMenuItem(
                   value: 'customer_credit',
                   child: Text('آجل (حساب العميل)'),
@@ -905,10 +1001,7 @@ class _ConvertQuotationDialogState extends State<_ConvertQuotationDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
             ],
           ],
         ),

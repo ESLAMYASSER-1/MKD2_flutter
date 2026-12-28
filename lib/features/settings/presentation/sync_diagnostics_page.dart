@@ -49,17 +49,19 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final outbox = await (widget.db.select(widget.db.syncOutbox)
-            ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
-            ..limit(200))
-          .get();
-      final cursors = await (widget.db.select(widget.db.syncCursors)
-            ..orderBy([(t) => OrderingTerm.asc(t.tableKey)]))
-          .get();
-      final conflicts = await (widget.db.select(widget.db.localSyncConflicts)
-            ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
-            ..limit(100))
-          .get();
+      final outbox =
+          await (widget.db.select(widget.db.syncOutbox)
+                ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+                ..limit(200))
+              .get();
+      final cursors = await (widget.db.select(
+        widget.db.syncCursors,
+      )..orderBy([(t) => OrderingTerm.asc(t.tableKey)])).get();
+      final conflicts =
+          await (widget.db.select(widget.db.localSyncConflicts)
+                ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+                ..limit(100))
+              .get();
       if (!mounted) return;
       setState(() {
         _outbox = outbox;
@@ -86,7 +88,8 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
       await _load();
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'تمت إعادة جدولة $resetCount عملية متعثرة وتشغيل المزامنة.';
+        _statusMessage =
+            'تمت إعادة جدولة $resetCount عملية متعثرة وتشغيل المزامنة.';
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -128,9 +131,9 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
       await repo.saveResolution(resolution);
       if (action == ConflictResolutionAction.retry &&
           conflict.clientTxUuid != null) {
-        await (widget.db.update(widget.db.syncOutbox)
-              ..where((t) => t.clientTxUuid.equals(conflict.clientTxUuid!)))
-            .write(
+        await (widget.db.update(
+          widget.db.syncOutbox,
+        )..where((t) => t.clientTxUuid.equals(conflict.clientTxUuid!))).write(
           const SyncOutboxCompanion(
             status: Value(OutboxDbStatus.pending),
             retryCount: Value(0),
@@ -205,7 +208,8 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
     buf
       ..writeln()
       ..writeln('--- Sync Engine Log ---');
-    for (final entry in widget.syncEngine?.logEntries ?? const <SyncLogEntry>[]) {
+    for (final entry
+        in widget.syncEngine?.logEntries ?? const <SyncLogEntry>[]) {
       buf.writeln(entry.formatLine());
     }
     return buf.toString();
@@ -214,7 +218,9 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
   Future<void> _copyLog() async {
     await Clipboard.setData(ClipboardData(text: _buildSanitizedLogText()));
     if (!mounted) return;
-    setState(() => _statusMessage = 'تم نسخ سجل المزامنة (بدون أي بيانات حساسة).');
+    setState(
+      () => _statusMessage = 'تم نسخ سجل المزامنة (بدون أي بيانات حساسة).',
+    );
   }
 
   Future<void> _exportLogFile() async {
@@ -225,19 +231,27 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
     if (location == null) return;
     await File(location.path).writeAsString(_buildSanitizedLogText());
     if (!mounted) return;
-    setState(() => _statusMessage = 'تم تصدير سجل المزامنة إلى ${location.path}');
+    setState(
+      () => _statusMessage = 'تم تصدير سجل المزامنة إلى ${location.path}',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final pendingCount =
-        _outbox.where((r) => r.status == OutboxDbStatus.pending).length;
-    final failedCount =
-        _outbox.where((r) => r.status == OutboxDbStatus.failed).length;
-    final heldCount =
-        _outbox.where((r) => r.status == OutboxDbStatus.heldDependency).length;
-    final rejectedCount =
-        _outbox.where((r) => r.status == OutboxDbStatus.rejectedReview).length;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final pendingCount = _outbox
+        .where((r) => r.status == OutboxDbStatus.pending)
+        .length;
+    final failedCount = _outbox
+        .where((r) => r.status == OutboxDbStatus.failed)
+        .length;
+    final heldCount = _outbox
+        .where((r) => r.status == OutboxDbStatus.heldDependency)
+        .length;
+    final rejectedCount = _outbox
+        .where((r) => r.status == OutboxDbStatus.rejectedReview)
+        .length;
     final activeOutbox = _outbox
         .where((r) => r.status != OutboxDbStatus.synced)
         .toList();
@@ -258,6 +272,56 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: [scheme.primary, const Color(0xFF0A5C4B)],
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.sync_problem_outlined,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'تشخيص المزامنة',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'معلّق: $pendingCount • فشل: $failedCount • مراجعة: $rejectedCount',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 if (_statusMessage != null) ...[
                   Card(
                     child: Padding(
@@ -396,28 +460,28 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
                                     onPressed: _busy
                                         ? null
                                         : () => _resolveConflict(
-                                              c,
-                                              ConflictResolutionAction.retry,
-                                            ),
+                                            c,
+                                            ConflictResolutionAction.retry,
+                                          ),
                                     child: const Text('إعادة'),
                                   ),
                                   TextButton(
                                     onPressed: _busy
                                         ? null
                                         : () => _resolveConflict(
-                                              c,
-                                              ConflictResolutionAction
-                                                  .markResolved,
-                                            ),
+                                            c,
+                                            ConflictResolutionAction
+                                                .markResolved,
+                                          ),
                                     child: const Text('تم الحل'),
                                   ),
                                   TextButton(
                                     onPressed: _busy
                                         ? null
                                         : () => _resolveConflict(
-                                              c,
-                                              ConflictResolutionAction.ignore,
-                                            ),
+                                            c,
+                                            ConflictResolutionAction.ignore,
+                                          ),
                                     child: const Text('تجاهل'),
                                   ),
                                 ],

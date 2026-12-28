@@ -47,9 +47,9 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
       _error = null;
     });
     try {
-      final branch = await (widget.db.select(widget.db.localBranches)
-            ..where((t) => t.id.equals(widget.branchId)))
-          .getSingleOrNull();
+      final branch = await (widget.db.select(
+        widget.db.localBranches,
+      )..where((t) => t.id.equals(widget.branchId))).getSingleOrNull();
       final rows = await _service.customers();
       if (!mounted) return;
       setState(() {
@@ -137,23 +137,23 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     if (!widget.isOwner) {
       return Scaffold(
         appBar: AppBar(title: const Text('مراجعة الأرصدة')),
         body: Center(
           child: Text(
             'هذه الصفحة للمالك فقط.',
-            style: TextStyle(color: theme.colorScheme.error),
+            style: TextStyle(color: scheme.error),
           ),
         ),
       );
     }
     final mismatched = _rows.where((row) => !row.matches).length;
+    final branchName = _branchLabel.isEmpty ? widget.branchId : _branchLabel;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          'مراجعة الأرصدة — فرع ${_branchLabel.isEmpty ? widget.branchId : _branchLabel}',
-        ),
+        title: const Text('مراجعة الأرصدة'),
         actions: [
           IconButton(
             tooltip: 'تحديث',
@@ -167,38 +167,74 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: [scheme.primary, const Color(0xFF0A5C4B)],
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'مراجعة أرصدة العملاء',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'فرع $branchName • مقارنة الرصيد المسجل بالمستندات',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _StatPill(
+                            label: 'العملاء: ${_rows.length}',
+                            icon: Icons.people_outline,
+                          ),
+                          _StatPill(
+                            label: 'مطابق: ${_rows.length - mismatched}',
+                            icon: Icons.check_circle_outline,
+                          ),
+                          _StatPill(
+                            label: 'به فرق: $mismatched',
+                            icon: Icons.error_outline,
+                            highlight: mismatched > 0,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(_error!, style: TextStyle(color: scheme.error)),
+                  ),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
                     child: Text(
-                      _error!,
-                      style: TextStyle(color: theme.colorScheme.error),
+                      'الرصيد المسجل = حساب صافٍ (متبقي الفواتير − مدفوعات غير مخصصة). '
+                      'يظهر هنا كل عميل مع تفسير الفرق بين المسجل والمستندات.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                Text(
-                  'الرصيد المسجل = حساب صافٍ (متبقي الفواتير − مدفوعات غير مخصصة). '
-                  'يظهر هنا كل عميل مع تفسير الفرق بين المسجل والمستندات.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    Chip(label: Text('العملاء: ${_rows.length}')),
-                    Chip(
-                      label: Text('مطابق: ${_rows.length - mismatched}'),
-                      backgroundColor: mismatched == 0
-                          ? theme.colorScheme.secondaryContainer
-                          : null,
-                    ),
-                    Chip(
-                      label: Text('به فرق: $mismatched'),
-                      backgroundColor: mismatched == 0
-                          ? null
-                          : theme.colorScheme.errorContainer,
-                    ),
-                  ],
                 ),
                 const SizedBox(height: 12),
                 for (final row in _rows)
@@ -209,9 +245,7 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
                         row.matches
                             ? Icons.check_circle_outline
                             : Icons.error_outline,
-                        color: row.matches
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.error,
+                        color: row.matches ? scheme.primary : scheme.error,
                       ),
                       title: Text(row.name),
                       subtitle: Text(
@@ -225,8 +259,7 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
                       trailing: row.matches
                           ? Chip(
                               label: const Text('مطابق'),
-                              backgroundColor:
-                                  theme.colorScheme.secondaryContainer,
+                              backgroundColor: scheme.secondaryContainer,
                             )
                           : Wrap(
                               spacing: 8,
@@ -236,8 +269,7 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
                                   label: Text(
                                     'فرق ${_egp(row.differencePiasters)}',
                                   ),
-                                  backgroundColor:
-                                      theme.colorScheme.errorContainer,
+                                  backgroundColor: scheme.errorContainer,
                                 ),
                                 TextButton(
                                   onPressed: _busy ? null : () => _settle(row),
@@ -249,6 +281,41 @@ class _BalanceReviewPageState extends State<BalanceReviewPage> {
                   ),
               ],
             ),
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  const _StatPill({
+    required this.label,
+    required this.icon,
+    this.highlight = false,
+  });
+  final String label;
+  final IconData icon;
+  final bool highlight;
+  @override
+  Widget build(BuildContext context) {
+    final color = highlight ? const Color(0xFFFDE68A) : Colors.white;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: color, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
     );
   }
 }

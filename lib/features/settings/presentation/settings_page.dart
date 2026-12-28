@@ -124,9 +124,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _load() async {
-    final settings = await _service.invoiceSettings(
-      branchId: widget.branchId,
-    );
+    final settings = await _service.invoiceSettings(branchId: widget.branchId);
     final branches = await _service.branches();
     final categories = await _service.expenseCategories();
     final periods = await _service.accountingPeriods();
@@ -293,18 +291,58 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text('الإعدادات', style: theme.textTheme.headlineSmall),
-        const SizedBox(height: 4),
-        Text(
-          'إعدادات المالك: بيانات الفاتورة، الفروع، فئات المصروفات، '
-          'الفترات المحاسبية ومعلومات التطبيق.',
-          style: theme.textTheme.bodyMedium,
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: [scheme.primary, const Color(0xFF0A5C4B)],
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.settings_outlined, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'الإعدادات',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'بيانات الفاتورة، الفروع، فئات المصروفات، الفترات المحاسبية ومعلومات التطبيق.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         _SettingsCard(
@@ -426,8 +464,9 @@ class _SettingsPageState extends State<SettingsPage> {
           style: OutlinedButton.styleFrom(
             foregroundColor: theme.colorScheme.error,
           ),
-          onPressed:
-              widget.onFactoryReset == null ? null : _confirmFactoryReset,
+          onPressed: widget.onFactoryReset == null
+              ? null
+              : _confirmFactoryReset,
           icon: const Icon(Icons.delete_forever_outlined),
           label: const Text('إعادة صيانة وحذف البيانات المحلية'),
         ),
@@ -621,7 +660,8 @@ class _SettingsPageState extends State<SettingsPage> {
               [
                 if ((branch.address ?? '').trim().isNotEmpty)
                   branch.address!.trim(),
-                if ((branch.phone ?? '').trim().isNotEmpty) branch.phone!.trim(),
+                if ((branch.phone ?? '').trim().isNotEmpty)
+                  branch.phone!.trim(),
               ].join(' • '),
             ),
             trailing: Row(
@@ -807,10 +847,7 @@ class _StatusBadge extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        child: Text(
-          label,
-          style: TextStyle(color: color, fontSize: 12),
-        ),
+        child: Text(label, style: TextStyle(color: color, fontSize: 12)),
       ),
     );
   }

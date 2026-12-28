@@ -148,15 +148,17 @@ class _TreasuryPageState extends State<TreasuryPage> {
       final branchSpecific = settings
           .where((row) => row.branchId == widget.branchId)
           .firstOrNull;
-      final branchless =
-          settings.where((row) => row.branchId == null).firstOrNull;
+      final branchless = settings
+          .where((row) => row.branchId == null)
+          .firstOrNull;
       _storeName =
           branchSpecific?.storeName ?? branchless?.storeName ?? 'مدير المتجر';
       final branch = (results[13] as List<LocalBranche>)
           .where((row) => row.id == widget.branchId)
           .firstOrNull;
-      _branchLabel =
-          branch == null ? widget.branchId : '${branch.code} - ${branch.name}';
+      _branchLabel = branch == null
+          ? widget.branchId
+          : '${branch.code} - ${branch.name}';
       _loading = false;
     });
   }
@@ -333,8 +335,8 @@ class _TreasuryPageState extends State<TreasuryPage> {
     );
     if (draft == null || !mounted) return;
     try {
-      final transferNumber =
-          await WorkstationDocumentNumbers(widget.db).nextNumber('TRF');
+      final transferNumber = await WorkstationDocumentNumbers(widget.db)
+          .nextNumber('TRF');
       await _service.recordInternalTransfer(
         TreasuryTransferRequest(
           transferId: const Uuid().v4(),
@@ -496,6 +498,8 @@ class _TreasuryPageState extends State<TreasuryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final tabs = <(String, Widget)>[
       ('الوردية', _buildShiftTab(context)),
       ('المصروفات', _buildExpensesTab(context)),
@@ -503,26 +507,69 @@ class _TreasuryPageState extends State<TreasuryPage> {
       ('المستحقات', _buildPayoutsTab(context)),
       if (widget.isOwnerDevice) ('المالك', _buildOwnerTab(context)),
     ];
+    final cashInDrawer = _summary?.expectedCashPiasters;
     return DefaultTabController(
       length: tabs.length,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Row(
-              children: [
-                Text(
-                  'الخزينة',
-                  style: Theme.of(context).textTheme.headlineSmall,
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [scheme.primary, const Color(0xFF0A5C4B)],
                 ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'تحديث',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: _loading ? null : _load,
-                ),
-              ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'الخزينة',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          cashInDrawer == null
+                              ? 'إدارة الوردية والمصروفات والتحويلات'
+                              : 'نقد الدرج: ${formatEgp(cashInDrawer)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'تحديث',
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                    onPressed: _loading ? null : _load,
+                  ),
+                ],
+              ),
             ),
           ),
           TabBar(
@@ -922,7 +969,8 @@ class _TreasuryPageState extends State<TreasuryPage> {
                           partyName: transfer.direction == 'cash_to_electronic'
                               ? 'من النقدي إلى الإلكتروني'
                               : 'من الإلكتروني إلى النقدي',
-                          number: transfer.transferNumber ??
+                          number:
+                              transfer.transferNumber ??
                               _shortNumber(transfer.id),
                           amountPiasters: transfer.amountPiasters,
                           paymentMethod: transfer.paymentMethod ?? 'cash',
@@ -1017,11 +1065,11 @@ class _TreasuryPageState extends State<TreasuryPage> {
                       onPrint: () => _printVoucher(
                         title: 'وصل صرف مستحقات سباك',
                         partyCaption: 'السباك',
-                        partyName: plumberNames[payout.plumberId] ??
+                        partyName:
+                            plumberNames[payout.plumberId] ??
                             payout.plumberId ??
                             '',
-                        number: payout.payoutNumber ??
-                            _shortNumber(payout.id),
+                        number: payout.payoutNumber ?? _shortNumber(payout.id),
                         amountPiasters: payout.amountPiasters,
                         paymentMethod: payout.paymentMethod ?? 'cash',
                         at: payout.createdAt,
@@ -1061,11 +1109,11 @@ class _TreasuryPageState extends State<TreasuryPage> {
                       onPrint: () => _printVoucher(
                         title: 'وصل أجرة سائق',
                         partyCaption: 'السائق',
-                        partyName: driverNames[payout.driverId] ??
+                        partyName:
+                            driverNames[payout.driverId] ??
                             payout.driverId ??
                             '',
-                        number: payout.payoutNumber ??
-                            _shortNumber(payout.id),
+                        number: payout.payoutNumber ?? _shortNumber(payout.id),
                         amountPiasters: payout.amountPiasters,
                         paymentMethod: payout.paymentMethod ?? 'cash',
                         at: payout.createdAt,
@@ -1177,8 +1225,8 @@ class _TreasuryPageState extends State<TreasuryPage> {
                       onPrint: () => _printVoucher(
                         title: 'وصل مسحوبات مالك',
                         partyCaption: 'المالك',
-                        partyName: _userNames[widget.employeeId] ??
-                            widget.employeeId,
+                        partyName:
+                            _userNames[widget.employeeId] ?? widget.employeeId,
                         number: _shortNumber(row.id),
                         amountPiasters: row.amountPiasters,
                         paymentMethod: row.paymentMethod ?? 'cash',
@@ -1212,10 +1260,9 @@ class _TreasuryPageState extends State<TreasuryPage> {
                       onPrint: () => _printVoucher(
                         title: 'وصل رد للمالك',
                         partyCaption: 'المالك',
-                        partyName: _userNames[widget.employeeId] ??
-                            widget.employeeId,
-                        number: row.reimbursementNumber ??
-                            _shortNumber(row.id),
+                        partyName:
+                            _userNames[widget.employeeId] ?? widget.employeeId,
+                        number: row.reimbursementNumber ?? _shortNumber(row.id),
                         amountPiasters: row.amountPiasters,
                         paymentMethod: row.paymentMethod ?? 'cash',
                         at: row.clientCreatedAt,

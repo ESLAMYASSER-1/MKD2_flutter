@@ -10,7 +10,9 @@ void main() {
 
   setUp(() async {
     db = Phase1Database(NativeDatabase.memory());
-    await db.into(db.localProducts).insert(
+    await db
+        .into(db.localProducts)
+        .insert(
           LocalProductsCompanion.insert(
             id: 'P1',
             code: 'P-1',
@@ -18,11 +20,10 @@ void main() {
             sellingPricePiasters: 1000,
           ),
         );
-    await db.into(db.localCustomers).insert(
-          LocalCustomersCompanion.insert(
-            id: 'C1',
-            name: const Value('عميل'),
-          ),
+    await db
+        .into(db.localCustomers)
+        .insert(
+          LocalCustomersCompanion.insert(id: 'C1', name: const Value('عميل')),
         );
   });
 
@@ -44,8 +45,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('renders with an AppBar and posts a cashbox opening balance',
-      (tester) async {
+  testWidgets('renders with an AppBar and posts a cashbox opening balance', (
+    tester,
+  ) async {
     await pump(tester);
     expect(find.byType(AppBar), findsOneWidget);
     expect(find.text('الأرصدة الافتتاحية'), findsOneWidget);
@@ -60,6 +62,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('معاينة القيد'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('ترحيل الرصيد الافتتاحي'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ترحيل الرصيد الافتتاحي'));
     await tester.pumpAndSettle();
 
@@ -70,8 +74,9 @@ void main() {
     expect(await db.select(db.localJournalEntries).get(), hasLength(1));
   });
 
-  testWidgets('switches through every type without an exception',
-      (tester) async {
+  testWidgets('switches through every type without an exception', (
+    tester,
+  ) async {
     await pump(tester);
     for (final label in ['خزينة', 'عميل', 'مورد', 'سباك', 'مخزون']) {
       await tester.tap(find.byType(DropdownButtonFormField<String>).first);
@@ -82,8 +87,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a non-Owner sees the denial inside a Scaffold',
-      (tester) async {
+  testWidgets('a non-Owner sees the denial inside a Scaffold', (tester) async {
     await pump(tester, isOwner: false);
     expect(find.byType(AppBar), findsOneWidget);
     expect(

@@ -53,13 +53,13 @@ String _dateLabel(DateTime? value) {
 }
 
 IconData _iconFor(String entityType) => switch (entityType) {
-      'inventory' => Icons.inventory_2_outlined,
-      'cashbox' => Icons.account_balance_wallet_outlined,
-      'customer' => Icons.person_outline,
-      'supplier' => Icons.local_shipping_outlined,
-      'plumber' => Icons.plumbing_outlined,
-      _ => Icons.receipt_long_outlined,
-    };
+  'inventory' => Icons.inventory_2_outlined,
+  'cashbox' => Icons.account_balance_wallet_outlined,
+  'customer' => Icons.person_outline,
+  'supplier' => Icons.local_shipping_outlined,
+  'plumber' => Icons.plumbing_outlined,
+  _ => Icons.receipt_long_outlined,
+};
 
 /// Owner-only opening balances (3101) entry with a live journal preview and
 /// the list of posted balances for the selected branch.
@@ -82,8 +82,9 @@ class OpeningBalancesPage extends StatefulWidget {
 }
 
 class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
-  late final OpeningBalanceService _service =
-      OpeningBalanceService(db: widget.db);
+  late final OpeningBalanceService _service = OpeningBalanceService(
+    db: widget.db,
+  );
 
   final _amount = TextEditingController();
   final _quantity = TextEditingController();
@@ -122,21 +123,21 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
   }
 
   Future<void> _load() async {
-    final products = await (widget.db.select(widget.db.localProducts)
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
-    final customers = await (widget.db.select(widget.db.localCustomers)
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
-    final suppliers = await (widget.db.select(widget.db.localSuppliers)
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
-    final plumbers = await (widget.db.select(widget.db.localPlumbers)
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
-    final branch = await (widget.db.select(widget.db.localBranches)
-          ..where((t) => t.id.equals(widget.branchId)))
-        .getSingleOrNull();
+    final products = await (widget.db.select(
+      widget.db.localProducts,
+    )..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
+    final customers = await (widget.db.select(
+      widget.db.localCustomers,
+    )..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
+    final suppliers = await (widget.db.select(
+      widget.db.localSuppliers,
+    )..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
+    final plumbers = await (widget.db.select(
+      widget.db.localPlumbers,
+    )..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
+    final branch = await (widget.db.select(
+      widget.db.localBranches,
+    )..where((t) => t.id.equals(widget.branchId))).getSingleOrNull();
     final posted = await _service.list(branchId: widget.branchId);
     if (!mounted) return;
     String? keep(String? id, Iterable<String> ids) =>
@@ -285,19 +286,11 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
       }
     }
 
+    final scheme = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('الأرصدة الافتتاحية'),
         actions: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: Text(
-                'فرع ${_branchLabel.isEmpty ? widget.branchId : _branchLabel}',
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          ),
           IconButton(
             tooltip: 'تحديث',
             onPressed: _load,
@@ -308,6 +301,58 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 0),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [scheme.primary, const Color(0xFF0A5C4B)],
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.account_balance_outlined,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'أرصدة بداية التشغيل',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'فرع ${_branchLabel.isEmpty ? widget.branchId : _branchLabel} • ترحيل أرصدة البداية بحذر',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -371,10 +416,7 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
               _previewPanel(theme, preview, previewError),
               const SizedBox(height: 12),
               if (_error != null) ...[
-                Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
                 const SizedBox(height: 8),
               ],
               Align(
@@ -481,9 +523,8 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
                 for (final entry in _paymentMethodLabels.entries)
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
               ],
-              onChanged: (value) => setState(
-                () => _paymentMethod = value ?? 'cash',
-              ),
+              onChanged: (value) =>
+                  setState(() => _paymentMethod = value ?? 'cash'),
             ),
             const SizedBox(height: 8),
             _amountField(),
@@ -582,11 +623,11 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
   Widget _directionField(ThemeData theme, {required bool customer}) {
     final explanation = customer
         ? (_direction == 'debit'
-            ? 'مدين: العميل مدين للمتجر (Dr 1201 / Cr 3101)'
-            : 'دائن: للعميل رصيد لدى المتجر (Dr 3101 / Cr 1201)')
+              ? 'مدين: العميل مدين للمتجر (Dr 1201 / Cr 3101)'
+              : 'دائن: للعميل رصيد لدى المتجر (Dr 3101 / Cr 1201)')
         : (_direction == 'credit'
-            ? 'دائن: المتجر مدين للمورد (Dr 3101 / Cr 2101)'
-            : 'مدين: للمتجر رصيد لدى المورد (Dr 2101 / Cr 3101)');
+              ? 'دائن: المتجر مدين للمورد (Dr 3101 / Cr 2101)'
+              : 'مدين: للمتجر رصيد لدى المورد (Dr 2101 / Cr 3101)');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -600,8 +641,7 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
             DropdownMenuItem(value: 'debit', child: Text('مدين')),
             DropdownMenuItem(value: 'credit', child: Text('دائن')),
           ],
-          onChanged: (value) =>
-              setState(() => _direction = value ?? 'debit'),
+          onChanged: (value) => setState(() => _direction = value ?? 'debit'),
         ),
         const SizedBox(height: 4),
         Text(explanation, style: theme.textTheme.bodySmall),
@@ -638,15 +678,9 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
           Text('معاينة القيد', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           if (previewError != null)
-            Text(
-              previewError,
-              style: TextStyle(color: theme.colorScheme.error),
-            )
+            Text(previewError, style: TextStyle(color: theme.colorScheme.error))
           else if (preview == null)
-            Text(
-              'أكمل البيانات لعرض القيد.',
-              style: theme.textTheme.bodySmall,
-            )
+            Text('أكمل البيانات لعرض القيد.', style: theme.textTheme.bodySmall)
           else ...[
             Text(preview.description, style: theme.textTheme.bodySmall),
             const SizedBox(height: 8),
@@ -655,11 +689,19 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
                 const Expanded(child: Text('الحساب')),
                 SizedBox(
                   width: 90,
-                  child: Text('مدين', textAlign: TextAlign.end, style: theme.textTheme.bodySmall),
+                  child: Text(
+                    'مدين',
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ),
                 SizedBox(
                   width: 90,
-                  child: Text('دائن', textAlign: TextAlign.end, style: theme.textTheme.bodySmall),
+                  child: Text(
+                    'دائن',
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ),
               ],
             ),
@@ -740,10 +782,7 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(
-              'الأرصدة المرحّلة',
-              style: theme.textTheme.titleMedium,
-            ),
+            child: Text('الأرصدة المرحّلة', style: theme.textTheme.titleMedium),
           ),
           Expanded(
             child: _posted.isEmpty
@@ -783,27 +822,27 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
     switch (row.entityType) {
       case 'inventory':
         return _products
-            .where((e) => e.id == id)
-            .map((e) => e.name)
-            .firstOrNull ??
+                .where((e) => e.id == id)
+                .map((e) => e.name)
+                .firstOrNull ??
             id;
       case 'customer':
         return _customers
-            .where((e) => e.id == id)
-            .map((e) => e.name ?? e.id)
-            .firstOrNull ??
+                .where((e) => e.id == id)
+                .map((e) => e.name ?? e.id)
+                .firstOrNull ??
             id;
       case 'supplier':
         return _suppliers
-            .where((e) => e.id == id)
-            .map((e) => e.name ?? e.id)
-            .firstOrNull ??
+                .where((e) => e.id == id)
+                .map((e) => e.name ?? e.id)
+                .firstOrNull ??
             id;
       case 'plumber':
         return _plumbers
-            .where((e) => e.id == id)
-            .map((e) => e.name ?? e.id)
-            .firstOrNull ??
+                .where((e) => e.id == id)
+                .map((e) => e.name ?? e.id)
+                .firstOrNull ??
             id;
       default:
         return id;

@@ -77,38 +77,95 @@ class _InstallmentsPageState extends State<InstallmentsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final now = DateTime.now().toUtc();
+    final overdueCount = _rows
+        .where(
+          (row) =>
+              row.dueDate != null &&
+              row.dueDate!.isBefore(now) &&
+              InstallmentService.remainingOf(row) > 0,
+        )
+        .length;
     return Scaffold(
       appBar: AppBar(title: const Text('الأقساط')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text('الأقساط', style: theme.textTheme.headlineSmall),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [scheme.primary, const Color(0xFF0A5C4B)],
                 ),
-                ElevatedButton.icon(
-                  onPressed: _createPlan,
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  label: const Text('خطة أقساط'),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'تحديث',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: _loading ? null : _load,
-                ),
-              ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.calendar_month_outlined,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'خطط الأقساط',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'مستحق: ${_rows.length} • متأخر: $overdueCount',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _createPlan,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: scheme.primary,
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('خطة أقساط'),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'تحديث',
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                    onPressed: _loading ? null : _load,
+                  ),
+                ],
+              ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               'التحصيل من شاشة «تحصيل» يوزع تلقائياً على أقساط الفاتورة بالأقدم أولاً.',
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -116,7 +173,23 @@ class _InstallmentsPageState extends State<InstallmentsPage> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _rows.isEmpty
-                ? const Center(child: Text('لا توجد أقساط مستحقة.'))
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.event_available_outlined,
+                          size: 40,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'لا توجد أقساط مستحقة.',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ],
+                    ),
+                  )
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: _rows.length,
@@ -226,11 +299,12 @@ class _InstallmentPlanDialogState extends State<_InstallmentPlanDialog> {
       _invoices = const [];
     });
     if (customerId == null) return;
-    final all = await (widget.db.select(widget.db.localSalesInvoices)..where(
-          (t) =>
-              t.customerId.equals(customerId) & t.status.equals('posted'),
-        ))
-        .get();
+    final all =
+        await (widget.db.select(widget.db.localSalesInvoices)..where(
+              (t) =>
+                  t.customerId.equals(customerId) & t.status.equals('posted'),
+            ))
+            .get();
     final invoices = <LocalSalesInvoice>[];
     for (final invoice in all) {
       if (await openAmountOf(widget.db, invoice) > 0) invoices.add(invoice);

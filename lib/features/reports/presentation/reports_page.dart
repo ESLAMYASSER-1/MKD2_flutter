@@ -50,20 +50,27 @@ class _ReportsPageState extends State<ReportsPage> {
   Future<void> _load() async {
     final report = await PeriodReportService(widget.db)
         .build(branchId: widget.branchId, from: _from, to: _to);
-    final branch = await (widget.db.select(widget.db.localBranches)
-          ..where((t) => t.id.equals(widget.branchId)))
-        .getSingleOrNull();
-    final settings = await widget.db.select(widget.db.localInvoiceSettings).get();
+    final branch = await (widget.db.select(
+      widget.db.localBranches,
+    )..where((t) => t.id.equals(widget.branchId))).getSingleOrNull();
+    final settings = await widget.db
+        .select(widget.db.localInvoiceSettings)
+        .get();
     if (!mounted) return;
     setState(() {
       _report = report;
-      _branchLabel =
-          branch == null ? widget.branchId : '${branch.code} - ${branch.name}';
-      _storeName = settings
+      _branchLabel = branch == null
+          ? widget.branchId
+          : '${branch.code} - ${branch.name}';
+      _storeName =
+          settings
               .where((row) => row.branchId == widget.branchId)
               .firstOrNull
               ?.storeName ??
-          settings.where((row) => row.branchId == null).firstOrNull?.storeName ??
+          settings
+              .where((row) => row.branchId == null)
+              .firstOrNull
+              ?.storeName ??
           'مدير المتجر';
       _loading = false;
     });
@@ -83,7 +90,8 @@ class _ReportsPageState extends State<ReportsPage> {
     try {
       final now = DateTime.now();
       String two(int value) => value.toString().padLeft(2, '0');
-      final stamp = '${now.year}${two(now.month)}${two(now.day)}_'
+      final stamp =
+          '${now.year}${two(now.month)}${two(now.day)}_'
           '${two(now.hour)}${two(now.minute)}${two(now.second)}';
       final documents = await getApplicationDocumentsDirectory();
       final folder = Directory(p.join(documents.path, 'MKD2 Reports'));
@@ -97,7 +105,8 @@ class _ReportsPageState extends State<ReportsPage> {
             report,
             storeName: _storeName,
             branchName: _branchLabel.isEmpty ? widget.branchId : _branchLabel,
-            generatedAtLabel: '${_dayLabel(now)} ${two(now.hour)}:${two(now.minute)}',
+            generatedAtLabel:
+                '${_dayLabel(now)} ${two(now.hour)}:${two(now.minute)}',
           ),
         );
         file = File(p.join(folder.path, 'report_$stamp.pdf'));
@@ -144,12 +153,66 @@ class _ReportsPageState extends State<ReportsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final report = _report;
+    final branchName = _branchLabel.isEmpty ? widget.branchId : _branchLabel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: [scheme.primary, const Color(0xFF0A5C4B)],
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.bar_chart_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'تقارير الفترة',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'فرع $branchName • ${_dayLabel(_from)} - ${_dayLabel(_to)}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -170,15 +233,17 @@ class _ReportsPageState extends State<ReportsPage> {
                 icon: const Icon(Icons.refresh),
                 onPressed: _loading ? null : _load,
               ),
-              OutlinedButton.icon(
-                onPressed:
-                    _loading || _exporting ? null : () => _export(pdf: true),
+              FilledButton.tonalIcon(
+                onPressed: _loading || _exporting
+                    ? null
+                    : () => _export(pdf: true),
                 icon: const Icon(Icons.picture_as_pdf_outlined),
                 label: const Text('تصدير PDF'),
               ),
               OutlinedButton.icon(
-                onPressed:
-                    _loading || _exporting ? null : () => _export(pdf: false),
+                onPressed: _loading || _exporting
+                    ? null
+                    : () => _export(pdf: false),
                 icon: const Icon(Icons.grid_on_outlined),
                 label: const Text('تصدير Excel'),
               ),

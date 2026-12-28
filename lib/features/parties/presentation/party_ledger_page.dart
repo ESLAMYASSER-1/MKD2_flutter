@@ -8,14 +8,8 @@ import '../../../core/printing/phase1_arabic_print.dart' show formatEgp;
 import '../../../data/local/phase1_db.dart';
 
 enum PartyLedgerKind {
-  plumber(
-    title: 'السباكون',
-    single: 'السباك',
-  ),
-  driver(
-    title: 'السائقون',
-    single: 'السائق',
-  );
+  plumber(title: 'السباكون', single: 'السباك'),
+  driver(title: 'السائقون', single: 'السائق');
 
   final String title;
   final String single;
@@ -71,11 +65,7 @@ class _Payout {
 /// create/edit RPC for them yet), so this screen shows balances, contact data
 /// and every payout mirrored locally.
 class PartyLedgerPage extends StatefulWidget {
-  const PartyLedgerPage({
-    super.key,
-    required this.db,
-    required this.kind,
-  });
+  const PartyLedgerPage({super.key, required this.db, required this.kind});
 
   final Phase1Database db;
   final PartyLedgerKind kind;
@@ -161,10 +151,11 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
 
   Future<List<_Payout>> _payoutsOf(_Party party) async {
     if (widget.kind == PartyLedgerKind.plumber) {
-      final rows = await (widget.db.select(widget.db.localPlumberPayouts)
-            ..where((t) => t.plumberId.equals(party.id))
-            ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-          .get();
+      final rows =
+          await (widget.db.select(widget.db.localPlumberPayouts)
+                ..where((t) => t.plumberId.equals(party.id))
+                ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+              .get();
       return [
         for (final row in rows)
           _Payout(
@@ -178,10 +169,11 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
           ),
       ];
     }
-    final rows = await (widget.db.select(widget.db.localDriverPayouts)
-          ..where((t) => t.driverId.equals(party.id))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-        .get();
+    final rows =
+        await (widget.db.select(widget.db.localDriverPayouts)
+              ..where((t) => t.driverId.equals(party.id))
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+            .get();
     return [
       for (final row in rows)
         _Payout(
@@ -214,7 +206,10 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
               if (party.notes != null && party.notes!.trim().isNotEmpty)
                 _detail('ملاحظات', party.notes!),
               const Divider(height: 24),
-              Text('الدفعات', style: Theme.of(dialogContext).textTheme.titleSmall),
+              Text(
+                'الدفعات',
+                style: Theme.of(dialogContext).textTheme.titleSmall,
+              ),
               if (payouts.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(8),
@@ -256,10 +251,11 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
   }
 
   Future<void> _edit([_Party? party]) async {
-    final result = await showDialog<({String name, String phone, String? notes})>(
-      context: context,
-      builder: (_) => _PartyEditorDialog(kind: widget.kind, party: party),
-    );
+    final result =
+        await showDialog<({String name, String phone, String? notes})>(
+          context: context,
+          builder: (_) => _PartyEditorDialog(kind: widget.kind, party: party),
+        );
     if (result == null || !mounted) return;
 
     final id = party?.id ?? const Uuid().v4();
@@ -267,7 +263,9 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
     await widget.db.transaction(() async {
       if (widget.kind == PartyLedgerKind.plumber) {
         if (party == null) {
-          await widget.db.into(widget.db.localPlumbers).insert(
+          await widget.db
+              .into(widget.db.localPlumbers)
+              .insert(
                 LocalPlumbersCompanion.insert(
                   id: id,
                   name: Value(result.name),
@@ -276,9 +274,9 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                 ),
               );
         } else {
-          await (widget.db.update(widget.db.localPlumbers)
-                ..where((t) => t.id.equals(id)))
-              .write(
+          await (widget.db.update(
+            widget.db.localPlumbers,
+          )..where((t) => t.id.equals(id))).write(
             LocalPlumbersCompanion(
               name: Value(result.name),
               phone: Value(result.phone),
@@ -288,7 +286,9 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
         }
       } else {
         if (party == null) {
-          await widget.db.into(widget.db.localDrivers).insert(
+          await widget.db
+              .into(widget.db.localDrivers)
+              .insert(
                 LocalDriversCompanion.insert(
                   id: id,
                   name: Value(result.name),
@@ -296,9 +296,9 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
                 ),
               );
         } else {
-          await (widget.db.update(widget.db.localDrivers)
-                ..where((t) => t.id.equals(id)))
-              .write(
+          await (widget.db.update(
+            widget.db.localDrivers,
+          )..where((t) => t.id.equals(id))).write(
             LocalDriversCompanion(
               name: Value(result.name),
               phone: Value(result.phone),
@@ -306,14 +306,17 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
           );
         }
       }
-      await widget.db.into(widget.db.syncOutbox).insert(
+      await widget.db
+          .into(widget.db.syncOutbox)
+          .insert(
             SyncOutboxCompanion.insert(
               id: const Uuid().v4(),
               clientTxUuid: const Uuid().v4(),
               eventType: 'sync_party',
               payloadJson: jsonEncode({
-                'party_type':
-                    widget.kind == PartyLedgerKind.plumber ? 'plumber' : 'driver',
+                'party_type': widget.kind == PartyLedgerKind.plumber
+                    ? 'plumber'
+                    : 'driver',
                 'id': id,
                 'name': result.name,
                 'phone': result.phone,
@@ -328,46 +331,127 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
   }
 
   Widget _detail(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          children: [
-            SizedBox(width: 90, child: Text(label)),
-            Expanded(child: Text(value)),
-          ],
-        ),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      children: [
+        SizedBox(width: 90, child: Text(label)),
+        Expanded(child: Text(value)),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isPlumber = widget.kind == PartyLedgerKind.plumber;
+    final icon = isPlumber
+        ? Icons.plumbing_outlined
+        : Icons.delivery_dining_outlined;
+    final activeCount = _rows.where((p) => p.isActive).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: [scheme.primary, const Color(0xFF0A5C4B)],
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: Colors.white),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.kind.title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'إجمالي: ${_rows.length} • نشط: $activeCount',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _edit(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: scheme.primary,
+                  ),
+                  icon: const Icon(Icons.add),
+                  label: Text('إضافة ${widget.kind.single}'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _search,
-                  onChanged: (_) => _load(),
+                  onChanged: (_) {
+                    setState(() {});
+                    _load();
+                  },
+                  textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'بحث بالاسم أو الهاتف',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      tooltip: 'تحديث',
-                      icon: const Icon(Icons.refresh),
-                      onPressed: _load,
+                    filled: true,
+                    fillColor: scheme.surfaceContainerLow,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: scheme.outlineVariant.withValues(alpha: 0.9),
+                      ),
+                    ),
+                    suffixIcon: _search.text.isEmpty
+                        ? IconButton(
+                            tooltip: 'تحديث',
+                            icon: const Icon(Icons.refresh),
+                            onPressed: _load,
+                          )
+                        : IconButton(
+                            tooltip: 'مسح البحث',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _search.clear();
+                              setState(() {});
+                              _load();
+                            },
+                          ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: 'إضافة ${widget.kind.single}',
-                icon: const Icon(Icons.add),
-                onPressed: () => _edit(),
               ),
             ],
           ),
@@ -375,48 +459,56 @@ class _PartyLedgerPageState extends State<PartyLedgerPage> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              _error!,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
+            child: Text(_error!, style: TextStyle(color: scheme.error)),
           ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _rows.isEmpty
-                  ? Center(
-                      child: Text('لا يوجد ${widget.kind.title} بعد.'),
-                    )
-                  : ListView.separated(
-                      itemCount: _rows.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final party = _rows[index];
-                        return ListTile(
-                          leading: Icon(
-                            widget.kind == PartyLedgerKind.plumber
-                                ? Icons.plumbing_outlined
-                                : Icons.local_shipping_outlined,
-                          ),
-                          title: Text(party.displayName),
-                          subtitle: Text(
-                            '${party.phone ?? '-'}'
-                            '${party.isActive ? '' : ' • موقوف'}',
-                          ),
-                          trailing: Text(
-                            formatEgp(party.balancePiasters),
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: party.balancePiasters == 0
-                                  ? null
-                                  : party.balancePiasters > 0
-                                      ? Colors.red
-                                      : Colors.green,
-                            ),
-                          ),
-                          onTap: () => _open(party),
-                        );
-                      },
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 40, color: scheme.onSurfaceVariant),
+                        const SizedBox(height: 10),
+                        Text(
+                          _search.text.trim().isEmpty
+                              ? 'لا يوجد ${widget.kind.title} بعد.'
+                              : 'لا توجد نتائج مطابقة.',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ],
                     ),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: _rows.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final party = _rows[index];
+                    return ListTile(
+                      leading: Icon(icon),
+                      title: Text(party.displayName),
+                      subtitle: Text(
+                        '${party.phone ?? '-'}'
+                        '${party.isActive ? '' : ' • موقوف'}',
+                      ),
+                      trailing: Text(
+                        formatEgp(party.balancePiasters),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: party.balancePiasters == 0
+                              ? null
+                              : party.balancePiasters > 0
+                              ? Colors.red
+                              : Colors.green,
+                        ),
+                      ),
+                      onTap: () => _open(party),
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -511,10 +603,7 @@ class _PartyEditorDialogState extends State<_PartyEditorDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('إلغاء'),
         ),
-        ElevatedButton(
-          onPressed: _save,
-          child: const Text('حفظ'),
-        ),
+        ElevatedButton(onPressed: _save, child: const Text('حفظ')),
       ],
     );
   }

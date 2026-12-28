@@ -30,17 +30,47 @@ class PartiesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return DefaultTabController(
       length: 4,
       child: Column(
         children: [
-          const TabBar(
-            tabs: [
-              Tab(text: 'العملاء'),
-              Tab(text: 'الموردون'),
-              Tab(text: 'السباكون'),
-              Tab(text: 'السائقون'),
-            ],
+          Material(
+            color: scheme.surface,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+              ),
+              child: TabBar(
+                labelColor: scheme.primary,
+                unselectedLabelColor: scheme.onSurfaceVariant,
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerColor: Colors.transparent,
+                tabs: const [
+                  Tab(
+                    icon: Icon(Icons.people_outline, size: 18),
+                    text: 'العملاء',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.local_shipping_outlined, size: 18),
+                    text: 'الموردون',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.plumbing_outlined, size: 18),
+                    text: 'السباكون',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.delivery_dining_outlined, size: 18),
+                    text: 'السائقون',
+                  ),
+                ],
+              ),
+            ),
           ),
           Expanded(
             child: TabBarView(
