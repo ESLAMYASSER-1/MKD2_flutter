@@ -34,8 +34,9 @@ class SuppliersPage extends StatefulWidget {
 
 class _SuppliersPageState extends State<SuppliersPage> {
   final _search = TextEditingController();
-  late final SupplierDirectoryService _service =
-      SupplierDirectoryService(db: widget.db);
+  late final SupplierDirectoryService _service = SupplierDirectoryService(
+    db: widget.db,
+  );
   List<LocalSupplier> _suppliers = const [];
   Map<String, int> _outstanding = const {};
   LocalSupplier? _selected;
@@ -54,12 +55,12 @@ class _SuppliersPageState extends State<SuppliersPage> {
   }
 
   Future<void> _loadIdentityLabels() async {
-    final branch = await (widget.db.select(widget.db.localBranches)
-          ..where((t) => t.id.equals(widget.branchId)))
-        .getSingleOrNull();
-    final profile = await (widget.db.select(widget.db.localUserProfiles)
-          ..where((t) => t.id.equals(widget.employeeId)))
-        .getSingleOrNull();
+    final branch = await (widget.db.select(
+      widget.db.localBranches,
+    )..where((t) => t.id.equals(widget.branchId))).getSingleOrNull();
+    final profile = await (widget.db.select(
+      widget.db.localUserProfiles,
+    )..where((t) => t.id.equals(widget.employeeId))).getSingleOrNull();
     if (!mounted) return;
     setState(() {
       _branchLabel = branch == null ? null : '${branch.code} - ${branch.name}';
@@ -101,10 +102,8 @@ class _SuppliersPageState extends State<SuppliersPage> {
   Future<void> _edit([LocalSupplier? supplier]) async {
     final saved = await showDialog<LocalSupplier>(
       context: context,
-      builder: (_) => _SupplierEditorDialog(
-        service: _service,
-        supplier: supplier,
-      ),
+      builder: (_) =>
+          _SupplierEditorDialog(service: _service, supplier: supplier),
     );
     if (saved == null || !mounted) return;
     await _load();
@@ -128,25 +127,24 @@ class _SuppliersPageState extends State<SuppliersPage> {
     required String method,
     required DateTime date,
     required int balanceAfterPiasters,
-  }) =>
-      printPaymentReceipt(
-        context,
-        data: Phase1PaymentReceiptData(
-          storeName: 'مدير المتجر',
-          branchName: _branchLabel ?? widget.branchId,
-          receiptNumber: receiptNumber,
-          formattedDate: date.toString().split('.').first,
-          customerName: partyName,
-          employeeName: _employeeLabel ?? widget.employeeId,
-          amountPiasters: amountPiasters,
-          allocatedPiasters: allocatedPiasters,
-          balanceAfterPiasters: balanceAfterPiasters,
-          paymentMethod: method,
-          title: 'وصل دفعة مورد',
-          partyCaption: 'المورد',
-        ),
-        preferencesStore: widget.printPreferences,
-      );
+  }) => printPaymentReceipt(
+    context,
+    data: Phase1PaymentReceiptData(
+      storeName: 'مدير المتجر',
+      branchName: _branchLabel ?? widget.branchId,
+      receiptNumber: receiptNumber,
+      formattedDate: date.toString().split('.').first,
+      customerName: partyName,
+      employeeName: _employeeLabel ?? widget.employeeId,
+      amountPiasters: amountPiasters,
+      allocatedPiasters: allocatedPiasters,
+      balanceAfterPiasters: balanceAfterPiasters,
+      paymentMethod: method,
+      title: 'وصل دفعة مورد',
+      partyCaption: 'المورد',
+    ),
+    preferencesStore: widget.printPreferences,
+  );
 
   Future<void> _pay() async {
     final supplier = _selected;
@@ -165,8 +163,9 @@ class _SuppliersPageState extends State<SuppliersPage> {
               children: [
                 TextField(
                   controller: amount,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'المبلغ (جنيه)',
                     border: OutlineInputBorder(),
@@ -182,8 +181,14 @@ class _SuppliersPageState extends State<SuppliersPage> {
                   items: const [
                     DropdownMenuItem(value: 'cash', child: Text('نقدي')),
                     DropdownMenuItem(value: 'card', child: Text('بطاقة')),
-                    DropdownMenuItem(value: 'instapay', child: Text('إنستاباي')),
-                    DropdownMenuItem(value: 'mobile_wallet', child: Text('محفظة')),
+                    DropdownMenuItem(
+                      value: 'instapay',
+                      child: Text('إنستاباي'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'mobile_wallet',
+                      child: Text('محفظة'),
+                    ),
                   ],
                   onChanged: (value) =>
                       setDialogState(() => method = value ?? 'cash'),
@@ -270,9 +275,8 @@ class _SuppliersPageState extends State<SuppliersPage> {
       }
     } on Failure catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       amount.dispose();
     }
@@ -280,9 +284,18 @@ class _SuppliersPageState extends State<SuppliersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final debtorsCount = _outstanding.values.where((value) => value > 0).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+          child: _DirectoryHeader(
+            total: _suppliers.length,
+            outstanding: debtorsCount,
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
@@ -290,11 +303,38 @@ class _SuppliersPageState extends State<SuppliersPage> {
               Expanded(
                 child: TextField(
                   controller: _search,
-                  onChanged: (_) => _load(),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                  onChanged: (_) {
+                    setState(() {});
+                    _load();
+                  },
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'بحث باسم المورد أو الهاتف',
-                    border: OutlineInputBorder(),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'مسح البحث',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _search.clear();
+                              setState(() {});
+                              _load();
+                            },
+                          ),
+                    filled: true,
+                    fillColor: theme.colorScheme.surfaceContainerLow,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.9,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -323,9 +363,57 @@ class _SuppliersPageState extends State<SuppliersPage> {
     );
   }
 
+  void _clearSearchAndFilters() {
+    _search.clear();
+    setState(() {});
+    _load();
+  }
+
   Widget _buildList(BuildContext context) {
     if (_suppliers.isEmpty) {
-      return const Center(child: Text('لا يوجد موردون مطابقون.'));
+      final hasQuery = _search.text.trim().isNotEmpty;
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    hasQuery
+                        ? Icons.search_off_rounded
+                        : Icons.local_shipping_outlined,
+                    size: 34,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  hasQuery ? 'لا توجد موردون مطابقة.' : 'لا توجد موردون بعد.',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                if (hasQuery)
+                  OutlinedButton.icon(
+                    onPressed: _clearSearchAndFilters,
+                    icon: const Icon(Icons.filter_alt_off_rounded),
+                    label: const Text('مسح البحث'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
     return ListView.separated(
       itemCount: _suppliers.length,
@@ -341,9 +429,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
           subtitle: Text(supplier.phone ?? ''),
           trailing: Text(
             outstanding > 0 ? 'مستحق ${formatEgp(shown)}' : _balanceText(shown),
-            style: TextStyle(
-              color: shown > 0 ? Colors.red : null,
-            ),
+            style: TextStyle(color: shown > 0 ? Colors.red : null),
           ),
           onTap: () => _select(supplier),
         );
@@ -411,12 +497,16 @@ class _SuppliersPageState extends State<SuppliersPage> {
         const Divider(height: 24),
         Text('المشتريات', style: theme.textTheme.titleMedium),
         if (_purchases.isEmpty)
-          const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد مشتريات.'))
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('لا توجد مشتريات.'),
+          )
         else
           for (final purchase in _purchases)
             Builder(
               builder: (context) {
-                final open = purchase.totalPiasters -
+                final open =
+                    purchase.totalPiasters -
                     purchase.paidPiasters -
                     (_allocated[purchase.id] ?? 0);
                 return ListTile(
@@ -436,8 +526,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
                       if (open > 0)
                         Text(
                           'متبقٍ ${formatEgp(open)}',
-                          style:
-                              const TextStyle(color: Colors.red, fontSize: 12),
+                          style: const TextStyle(
+                            color: Colors.red,
+                            fontSize: 12,
+                          ),
                         ),
                     ],
                   ),
@@ -447,7 +539,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
         const Divider(height: 24),
         Text('المدفوعات للمورد', style: theme.textTheme.titleMedium),
         if (_payments.isEmpty)
-          const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد مدفوعات.'))
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('لا توجد مدفوعات.'),
+          )
         else
           for (final payment in _payments)
             ListTile(
@@ -479,6 +574,162 @@ class _SuppliersPageState extends State<SuppliersPage> {
                 ],
               ),
             ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Header and stat pills
+// ---------------------------------------------------------------------------
+
+class _DirectoryHeader extends StatelessWidget {
+  const _DirectoryHeader({required this.total, required this.outstanding});
+
+  final int total;
+  final int outstanding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [scheme.primary, const Color(0xFF0A5C4B)],
+        ),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.local_shipping_outlined,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'دليل الموردين',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'الموردون، الأرصدة، والمشتريات',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.82),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _HeroStatPill(
+                label: 'الموردون: $total',
+                icon: Icons.local_shipping_outlined,
+              ),
+              _HeroStatPill(
+                label: 'المدينون: $outstanding',
+                icon: Icons.warning_amber_rounded,
+                highlight: outstanding > 0,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroStatPill extends StatelessWidget {
+  const _HeroStatPill({
+    required this.label,
+    required this.icon,
+    this.highlight = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = highlight ? const Color(0xFFFDE68A) : Colors.white;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditorSectionTitle extends StatelessWidget {
+  const _EditorSectionTitle({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: theme.colorScheme.primary),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: theme.colorScheme.primary,
+          ),
+        ),
       ],
     );
   }
@@ -520,7 +771,8 @@ class _MetricBox extends StatelessWidget {
   }
 }
 
-class _SupplierEditorDialog extends StatefulWidget {  const _SupplierEditorDialog({required this.service, this.supplier});
+class _SupplierEditorDialog extends StatefulWidget {
+  const _SupplierEditorDialog({required this.service, this.supplier});
 
   final SupplierDirectoryService service;
   final LocalSupplier? supplier;
@@ -589,7 +841,13 @@ class _SupplierEditorDialogState extends State<_SupplierEditorDialog> {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const _EditorSectionTitle(
+                icon: Icons.badge_outlined,
+                title: 'البيانات الأساسية',
+              ),
+              const SizedBox(height: 8),
               TextField(
                 controller: _name,
                 decoration: const InputDecoration(
@@ -623,12 +881,18 @@ class _SupplierEditorDialogState extends State<_SupplierEditorDialog> {
                   border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 12),
+              const _EditorSectionTitle(
+                icon: Icons.payments_outlined,
+                title: 'بيانات مالية',
+              ),
+              const SizedBox(height: 8),
               if (widget.supplier == null) ...[
-                const SizedBox(height: 8),
                 TextField(
                   controller: _openingBalance,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'رصيد افتتاحي (جنيه)',
                     helperText: 'موجب إذا كان المستحق للمورد',

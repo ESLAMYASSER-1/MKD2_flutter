@@ -36,8 +36,9 @@ class CustomersPage extends StatefulWidget {
 
 class _CustomersPageState extends State<CustomersPage> {
   final _search = TextEditingController();
-  late final CustomerDirectoryService _service =
-      CustomerDirectoryService(db: widget.db);
+  late final CustomerDirectoryService _service = CustomerDirectoryService(
+    db: widget.db,
+  );
   List<LocalCustomer> _customers = const [];
   Map<String, int> _outstanding = const {};
   LocalCustomer? _selected;
@@ -58,12 +59,12 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 
   Future<void> _loadIdentityLabels() async {
-    final branch = await (widget.db.select(widget.db.localBranches)
-          ..where((t) => t.id.equals(widget.branchId)))
-        .getSingleOrNull();
-    final profile = await (widget.db.select(widget.db.localUserProfiles)
-          ..where((t) => t.id.equals(widget.employeeId)))
-        .getSingleOrNull();
+    final branch = await (widget.db.select(
+      widget.db.localBranches,
+    )..where((t) => t.id.equals(widget.branchId))).getSingleOrNull();
+    final profile = await (widget.db.select(
+      widget.db.localUserProfiles,
+    )..where((t) => t.id.equals(widget.employeeId))).getSingleOrNull();
     if (!mounted) return;
     setState(() {
       _branchLabel = branch == null ? null : '${branch.code} - ${branch.name}';
@@ -120,10 +121,8 @@ class _CustomersPageState extends State<CustomersPage> {
   Future<void> _edit([LocalCustomer? customer]) async {
     final saved = await showDialog<LocalCustomer>(
       context: context,
-      builder: (_) => _CustomerEditorDialog(
-        service: _service,
-        customer: customer,
-      ),
+      builder: (_) =>
+          _CustomerEditorDialog(service: _service, customer: customer),
     );
     if (saved == null || !mounted) return;
     await _load();
@@ -148,9 +147,9 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 
   Future<void> _openInvoice(LocalSalesInvoice invoice) async {
-    final items = await (widget.db.select(widget.db.localSalesInvoiceItems)
-          ..where((t) => t.invoiceId.equals(invoice.id)))
-        .get();
+    final items = await (widget.db.select(
+      widget.db.localSalesInvoiceItems,
+    )..where((t) => t.invoiceId.equals(invoice.id))).get();
     final products = await widget.db.select(widget.db.localProducts).get();
     final productById = {for (final product in products) product.id: product};
     final customer = invoice.customerId == null
@@ -270,16 +269,17 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 
   Future<void> _openReturn(LocalSalesReturn returnRow) async {
-    final items = await (widget.db.select(widget.db.localSalesReturnItems)
-          ..where((t) => t.returnId.equals(returnRow.id)))
-        .get();
+    final items = await (widget.db.select(
+      widget.db.localSalesReturnItems,
+    )..where((t) => t.returnId.equals(returnRow.id))).get();
     final products = await widget.db.select(widget.db.localProducts).get();
     final productById = {for (final product in products) product.id: product};
     LocalSalesInvoice? invoice;
     if (returnRow.originalInvoiceId != null) {
-      invoice = await (widget.db.select(widget.db.localSalesInvoices)
-            ..where((t) => t.id.equals(returnRow.originalInvoiceId!)))
-          .getSingleOrNull();
+      invoice =
+          await (widget.db.select(widget.db.localSalesInvoices)
+                ..where((t) => t.id.equals(returnRow.originalInvoiceId!)))
+              .getSingleOrNull();
     }
     LocalCustomer? customer;
     if (invoice?.customerId != null) {
@@ -314,7 +314,7 @@ class _CustomersPageState extends State<CustomersPage> {
                     item.productId == null
                         ? ''
                         : (productById[item.productId]?.name ??
-                            item.productId!),
+                              item.productId!),
                   ),
                   subtitle: Text('الكمية: ${item.quantityThousandths / 1000}'),
                   trailing: Text(formatEgp(item.netUnitRefundPiasters)),
@@ -349,36 +349,50 @@ class _CustomersPageState extends State<CustomersPage> {
     final original = _invoices
         .where((invoice) => invoice.id == returnRow.originalInvoiceId)
         .firstOrNull;
-    final openNow =
-        original == null ? null : await openAmountOf(widget.db, original);
+    final openNow = original == null
+        ? null
+        : await openAmountOf(widget.db, original);
     if (!mounted) return;
     await showInvoicePrintOptions(
       context,
       invoiceNumber: returnRow.returnNumber ?? returnRow.id,
       preferencesStore: widget.printPreferences,
-      buildDocument: (reprintCopy, {bool includeServicesInInvoice = true}) => returnDocument(
-        returnRow: returnRow,
-        items: items,
-        products: productById,
-        storeName: 'مدير المتجر',
-        branchName: _branchName,
-        employeeName: _employeeName,
-        customerName: customer?.name ?? 'عميل نقدي',
-        originalInvoiceNumber: original?.invoiceNumber,
-        customerBalancePiasters: _selectedOutstanding,
-        previousDebtPiasters:
-            openNow == null ? null : openNow + returnRow.debtReducedPiasters,
-        currentDebtPiasters: openNow,
-        reprintCopy: reprintCopy,
-      ),
+      buildDocument: (reprintCopy, {bool includeServicesInInvoice = true}) =>
+          returnDocument(
+            returnRow: returnRow,
+            items: items,
+            products: productById,
+            storeName: 'مدير المتجر',
+            branchName: _branchName,
+            employeeName: _employeeName,
+            customerName: customer?.name ?? 'عميل نقدي',
+            originalInvoiceNumber: original?.invoiceNumber,
+            customerBalancePiasters: _selectedOutstanding,
+            previousDebtPiasters: openNow == null
+                ? null
+                : openNow + returnRow.debtReducedPiasters,
+            currentDebtPiasters: openNow,
+            reprintCopy: reprintCopy,
+          ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final debtorsCount = _outstanding.values.where((value) => value > 0).length;
+    final contractors = _customers.where((c) => c.isContractor).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+          child: _DirectoryHeader(
+            total: _customers.length,
+            outstanding: debtorsCount,
+            contractors: contractors,
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
@@ -386,11 +400,38 @@ class _CustomersPageState extends State<CustomersPage> {
               Expanded(
                 child: TextField(
                   controller: _search,
-                  onChanged: (_) => _load(),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                  onChanged: (_) {
+                    setState(() {});
+                    _load();
+                  },
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'بحث بالاسم أو الهاتف',
-                    border: OutlineInputBorder(),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'مسح البحث',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _search.clear();
+                              setState(() {});
+                              _load();
+                            },
+                          ),
+                    filled: true,
+                    fillColor: theme.colorScheme.surfaceContainerLow,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.9,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -419,13 +460,60 @@ class _CustomersPageState extends State<CustomersPage> {
     );
   }
 
+  void _clearSearchAndFilters() {
+    _search.clear();
+    setState(() {});
+    _load();
+  }
+
   /// A negative stored balance is a credit for the customer, shown without a
   /// misleading minus sign.
   static String _balanceText(int value) =>
       value < 0 ? 'دائن ${formatEgp(-value)}' : formatEgp(value);
 
-  Widget _buildList(BuildContext context) {    if (_customers.isEmpty) {
-      return const Center(child: Text('لا يوجد عملاء مطابقون.'));
+  Widget _buildList(BuildContext context) {
+    if (_customers.isEmpty) {
+      final hasQuery = _search.text.trim().isNotEmpty;
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    hasQuery ? Icons.search_off_rounded : Icons.person_outline,
+                    size: 34,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  hasQuery ? 'لا توجد عملاء مطابقة.' : 'لا توجد عملاء بعد.',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                if (hasQuery)
+                  OutlinedButton.icon(
+                    onPressed: _clearSearchAndFilters,
+                    icon: const Icon(Icons.filter_alt_off_rounded),
+                    label: const Text('مسح البحث'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
     return ListView.separated(
       itemCount: _customers.length,
@@ -437,7 +525,9 @@ class _CustomersPageState extends State<CustomersPage> {
         return ListTile(
           selected: selected,
           leading: Icon(
-            customer.isContractor ? Icons.engineering_outlined : Icons.person_outline,
+            customer.isContractor
+                ? Icons.engineering_outlined
+                : Icons.person_outline,
           ),
           title: Text(customer.name ?? customer.id),
           subtitle: Text(customer.phone ?? ''),
@@ -465,12 +555,13 @@ class _CustomersPageState extends State<CustomersPage> {
   Future<void> _printPayment(LocalSalesPayment payment) async {
     final customer = _selected;
     if (customer == null) return;
-    final allocations = await (widget.db
-            .select(widget.db.localPaymentAllocations)
-          ..where((t) => t.paymentId.equals(payment.id)))
-        .get();
-    final allocated =
-        allocations.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+    final allocations = await (widget.db.select(
+      widget.db.localPaymentAllocations,
+    )..where((t) => t.paymentId.equals(payment.id))).get();
+    final allocated = allocations.fold<int>(
+      0,
+      (sum, row) => sum + row.amountPiasters,
+    );
     if (!mounted) return;
     await printPaymentReceipt(
       context,
@@ -559,7 +650,10 @@ class _CustomersPageState extends State<CustomersPage> {
         const Divider(height: 24),
         Text('آخر الفواتير', style: theme.textTheme.titleMedium),
         if (_invoices.isEmpty)
-          const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد فواتير.'))
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('لا توجد فواتير.'),
+          )
         else
           for (final invoice in _invoices)
             ListTile(
@@ -588,7 +682,10 @@ class _CustomersPageState extends State<CustomersPage> {
         const Divider(height: 24),
         Text('المرتجعات', style: theme.textTheme.titleMedium),
         if (_returns.isEmpty)
-          const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد مرتجعات.'))
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('لا توجد مرتجعات.'),
+          )
         else
           for (final returnRow in _returns)
             ListTile(
@@ -606,7 +703,10 @@ class _CustomersPageState extends State<CustomersPage> {
         const Divider(height: 24),
         Text('المدفوعات', style: theme.textTheme.titleMedium),
         if (_payments.isEmpty)
-          const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد مدفوعات.'))
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('لا توجد مدفوعات.'),
+          )
         else
           for (final payment in _payments)
             ListTile(
@@ -635,8 +735,177 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Header and stat pills
+// ---------------------------------------------------------------------------
+
+class _DirectoryHeader extends StatelessWidget {
+  const _DirectoryHeader({
+    required this.total,
+    required this.outstanding,
+    required this.contractors,
+  });
+
+  final int total;
+  final int outstanding;
+  final int contractors;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [scheme.primary, const Color(0xFF0A5C4B)],
+        ),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.people_outlined,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'دليل العملاء',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'العملاء، الأرصدة، والسجل',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.82),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _HeroStatPill(
+                label: 'العملاء: $total',
+                icon: Icons.people_outlined,
+              ),
+              _HeroStatPill(
+                label: 'المدينون: $outstanding',
+                icon: Icons.warning_amber_rounded,
+                highlight: outstanding > 0,
+              ),
+              _HeroStatPill(
+                label: 'مقاولون: $contractors',
+                icon: Icons.engineering_outlined,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroStatPill extends StatelessWidget {
+  const _HeroStatPill({
+    required this.label,
+    required this.icon,
+    this.highlight = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = highlight ? const Color(0xFFFDE68A) : Colors.white;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditorSectionTitle extends StatelessWidget {
+  const _EditorSectionTitle({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: theme.colorScheme.primary),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value, this.danger = false});
+  const _Metric({
+    required this.label,
+    required this.value,
+    this.danger = false,
+  });
 
   final String label;
   final String value;
@@ -746,7 +1015,13 @@ class _CustomerEditorDialogState extends State<_CustomerEditorDialog> {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const _EditorSectionTitle(
+                icon: Icons.badge_outlined,
+                title: 'البيانات الأساسية',
+              ),
+              const SizedBox(height: 8),
               TextField(
                 controller: _name,
                 decoration: const InputDecoration(
@@ -773,9 +1048,24 @@ class _CustomerEditorDialogState extends State<_CustomerEditorDialog> {
               ),
               const SizedBox(height: 8),
               TextField(
+                controller: _notes,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'ملاحظات',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const _EditorSectionTitle(
+                icon: Icons.payments_outlined,
+                title: 'بيانات مالية',
+              ),
+              const SizedBox(height: 8),
+              TextField(
                 controller: _creditLimit,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(
                   labelText: 'حد الائتمان (جنيه)',
                   border: OutlineInputBorder(),
@@ -785,8 +1075,9 @@ class _CustomerEditorDialogState extends State<_CustomerEditorDialog> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _openingBalance,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'رصيد افتتاحي مدين (جنيه)',
                     helperText: 'مديونية سابقة على العميل تُسجَّل عند إنشائه',
@@ -795,14 +1086,6 @@ class _CustomerEditorDialogState extends State<_CustomerEditorDialog> {
                 ),
               ],
               const SizedBox(height: 8),
-              TextField(
-                controller: _notes,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظات',
-                  border: OutlineInputBorder(),
-                ),
-              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('مقاول'),
