@@ -4,6 +4,8 @@ import 'package:uuid/uuid.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
+import '../../../core/utils/discount_calc.dart';
+import '../../../core/widgets/discount_input.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../sales/presentation/invoice_printing.dart';
 import '../application/purchase_return_service.dart';
@@ -314,6 +316,7 @@ class _PurchaseEditorDialogState extends State<_PurchaseEditorDialog> {
   late final PurchaseService _service = PurchaseService(db: widget.db);
   final _productSearch = TextEditingController();
   final _discount = TextEditingController();
+  DiscountMode _discountMode = DiscountMode.cash;
   final _paid = TextEditingController();
   List<LocalProduct> _products = const [];
   List<LocalSupplier> _suppliers = const [];
@@ -360,8 +363,11 @@ class _PurchaseEditorDialogState extends State<_PurchaseEditorDialog> {
     return sum;
   }
 
-  int get _discountPiasters =>
-      ((double.tryParse(_discount.text.trim()) ?? 0) * 100).round();
+  int get _discountPiasters => resolveDiscountPiasters(
+        text: _discount.text,
+        mode: _discountMode,
+        basePiasters: _subtotal,
+      );
 
   int get _total {
     final after = _subtotal - _discountPiasters;
@@ -548,15 +554,12 @@ class _PurchaseEditorDialogState extends State<_PurchaseEditorDialog> {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  flex: 2,
+                  child: DiscountInput(
                     controller: _discount,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'خصم (جنيه)',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
+                    mode: _discountMode,
+                    onModeChanged: (mode) =>
+                        setState(() => _discountMode = mode),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),

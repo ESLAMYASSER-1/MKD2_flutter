@@ -6,7 +6,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/printing/phase1_arabic_print.dart';
 import '../../../core/printing/print_preferences.dart';
+import '../../../core/utils/discount_calc.dart';
 import '../../../core/utils/workstation_document_numbers.dart';
+import '../../../core/widgets/discount_input.dart';
 import '../../../data/local/phase1_db.dart';
 import '../../products/application/product_catalog_service.dart';
 import '../../products/domain/product_filter.dart';
@@ -54,6 +56,8 @@ class _PosPageState extends State<PosPage> {
   final _search = TextEditingController();
   final _cart = <String, int>{}; // productId -> qty thousandths
   final _lineDiscounts = <String, TextEditingController>{};
+  final _lineDiscountModes = <String, DiscountMode>{};
+  DiscountMode _invoiceDiscountMode = DiscountMode.cash;
   List<LocalProduct> _products = const [];
   List<LocalCustomer> _customers = const [];
   String? _customerId;
@@ -87,8 +91,11 @@ class _PosPageState extends State<PosPage> {
     _cart.addAll(widget.cart.quantities);
     widget.cart.lineDiscountTexts.forEach((productId, text) {
       _lineDiscounts[productId] = TextEditingController(text: text);
+      _lineDiscountModes[productId] =
+          widget.cart.lineDiscountModes[productId] ?? DiscountMode.cash;
     });
     _discount.text = widget.cart.invoiceDiscountText;
+    _invoiceDiscountMode = widget.cart.invoiceDiscountMode;
     _paid.text = widget.cart.paidText;
     _customerId = widget.cart.customerId;
     _paymentMethod = widget.cart.paymentMethod;
@@ -103,7 +110,11 @@ class _PosPageState extends State<PosPage> {
       lineDiscountTexts: {
         for (final entry in _lineDiscounts.entries) entry.key: entry.value.text,
       },
+      lineDiscountModes: {
+        for (final entry in _lineDiscountModes.entries) entry.key: entry.value,
+      },
       invoiceDiscountText: _discount.text,
+      invoiceDiscountMode: _invoiceDiscountMode,
       paidText: _paid.text,
       customerId: _customerId,
       paymentMethod: _paymentMethod,
@@ -316,21 +327,38 @@ class _PosPageState extends State<PosPage> {
     setState(() => _customerId = result.customerId);
   }
 
+  int _lineGrossPiasters(LocalProduct product, int qtyThousandths) =>
+      (qtyThousandths * product.sellingPricePiasters + 500) ~/ 1000;
+
+  int _lineDiscountPiasters(LocalProduct product, int qtyThousandths) {
+    final gross = _lineGrossPiasters(product, qtyThousandths);
+    return resolveDiscountPiasters(
+      text: _lineDiscounts[product.id]?.text ?? '',
+      mode: _lineDiscountModes[product.id] ?? DiscountMode.cash,
+      basePiasters: gross,
+    );
+  }
+
+  int _lineNetPiasters(LocalProduct product, int qtyThousandths) {
+    final gross = _lineGrossPiasters(product, qtyThousandths);
+    final discount = _lineDiscountPiasters(product, qtyThousandths);
+    return gross - (discount > gross ? gross : discount);
+  }
+
   int get _subtotal {
     var sum = 0;
     _cart.forEach((productId, qty) {
       final product = _product(productId);
-      if (product != null) {
-        final gross = (qty * product.sellingPricePiasters + 500) ~/ 1000;
-        final discount =
-            _egpToPiasters(_lineDiscounts[productId]?.text ?? '');
-        sum += gross - (discount > gross ? gross : discount);
-      }
+      if (product != null) sum += _lineNetPiasters(product, qty);
     });
     return sum;
   }
 
-  int get _discountPiasters => _egpToPiasters(_discount.text);
+  int get _discountPiasters => resolveDiscountPiasters(
+        text: _discount.text,
+        mode: _invoiceDiscountMode,
+        basePiasters: _subtotal,
+      );
 
   static int _egpToPiasters(String text) {
     final normalized =
@@ -368,7 +396,7 @@ class _PosPageState extends State<PosPage> {
             quantityThousandths: entry.value,
             unitPricePiasters: product.sellingPricePiasters,
             lineDiscountPiasters:
-                _egpToPiasters(_lineDiscounts[product.id]?.text ?? ''),
+                _lineDiscountPiasters(product, entry.value),
           ),
         );
       }
@@ -402,6 +430,8 @@ class _PosPageState extends State<PosPage> {
           controller.dispose();
         }
         _lineDiscounts.clear();
+        _lineDiscountModes.clear();
+        _invoiceDiscountMode = DiscountMode.cash;
         _discount.clear();
         _paid.clear();
       });
@@ -468,6 +498,8 @@ class _PosPageState extends State<PosPage> {
         controller.dispose();
       }
       _lineDiscounts.clear();
+      _lineDiscountModes.clear();
+      _invoiceDiscountMode = DiscountMode.cash;
       _discount.clear();
       _paid.clear();
     });
@@ -612,6 +644,8 @@ class _PosPageState extends State<PosPage> {
         controller.dispose();
       }
       _lineDiscounts.clear();
+      _lineDiscountModes.clear();
+      _invoiceDiscountMode = DiscountMode.cash;
       _discount.clear();
       _paid.clear();
       _services = const PosSaleServices();
@@ -836,17 +870,26 @@ class _PosPageState extends State<PosPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${entry.value / 1000} × ${formatEgp(product.sellingPricePiasters)}',
+                      'الكمية: ${formatQuantity(entry.value / 1000)} • '
+                      'سعر الصنف: ${formatEgp(product.sellingPricePiasters)}',
                     ),
-                    TextField(
+                    Text(
+                      'الإجمالي: ${formatEgp(_lineNetPiasters(product, entry.value))}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    DiscountInput(
                       controller: _lineDiscounts.putIfAbsent(
                         entry.key,
                         () => TextEditingController(),
                       ),
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'خصم الصنف (جنيه)',
-                        isDense: true,
+                      mode: _lineDiscountModes[entry.key] ?? DiscountMode.cash,
+                      label: 'خصم الصنف',
+                      outlined: false,
+                      onModeChanged: (mode) => setState(
+                        () => _lineDiscountModes[entry.key] = mode,
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
@@ -862,6 +905,7 @@ class _PosPageState extends State<PosPage> {
                         if (next <= 0) {
                           _cart.remove(entry.key);
                           _lineDiscounts.remove(entry.key)?.dispose();
+                          _lineDiscountModes.remove(entry.key);
                         } else {
                           _cart[entry.key] = next;
                         }
@@ -877,13 +921,12 @@ class _PosPageState extends State<PosPage> {
                 ),
               ),
         const Divider(),
-        TextField(
+        DiscountInput(
           controller: _discount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'خصم (جنيه)',
-            border: OutlineInputBorder(),
-          ),
+          mode: _invoiceDiscountMode,
+          label: 'خصم الفاتورة',
+          onModeChanged: (mode) =>
+              setState(() => _invoiceDiscountMode = mode),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),

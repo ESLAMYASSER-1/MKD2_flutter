@@ -4,7 +4,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/failures.dart';
 import '../../../core/printing/phase1_arabic_print.dart';
+import '../../../core/utils/discount_calc.dart';
 import '../../../core/utils/workstation_document_numbers.dart';
+import '../../../core/widgets/discount_input.dart';
 import '../../../data/local/phase1_db.dart';
 import '../application/quotation_service.dart';
 
@@ -377,6 +379,7 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
   final _walkInName = TextEditingController();
   final _walkInPhone = TextEditingController();
   final _discount = TextEditingController();
+  DiscountMode _discountMode = DiscountMode.cash;
   final _validity = TextEditingController(text: '14');
   final _lines = <_DraftQuotationLine>[];
   String? _customerId;
@@ -414,7 +417,11 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
     return sum;
   }
 
-  int get _discountPiasters => _egpToPiasters(_discount.text);
+  int get _discountPiasters => resolveDiscountPiasters(
+        text: _discount.text,
+        mode: _discountMode,
+        basePiasters: _subtotal,
+      );
 
   int get _total {
     final afterDiscount = _subtotal - _discountPiasters;
@@ -699,15 +706,13 @@ class _QuotationEditorDialogState extends State<_QuotationEditorDialog> {
                 const Text('سعر مقاول'),
                 const SizedBox(width: 16),
                 SizedBox(
-                  width: 150,
-                  child: TextField(
+                  width: 260,
+                  child: DiscountInput(
                     controller: _discount,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'خصم (جنيه)',
-                      isDense: true,
-                    ),
+                    mode: _discountMode,
+                    outlined: false,
+                    onModeChanged: (mode) =>
+                        setState(() => _discountMode = mode),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
