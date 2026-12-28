@@ -32,6 +32,22 @@ class InventoryPage extends StatefulWidget {
   State<InventoryPage> createState() => _InventoryPageState();
 }
 
+enum _InventorySort { name, sellableAsc, sellableDesc }
+
+extension on _InventorySort {
+  String get label => switch (this) {
+    _InventorySort.name => 'الاسم (أ - ي)',
+    _InventorySort.sellableAsc => 'الوصول للبيع: الأقل أولاً',
+    _InventorySort.sellableDesc => 'الوصول للبيع: الأعلى أولاً',
+  };
+
+  IconData get icon => switch (this) {
+    _InventorySort.name => Icons.sort_by_alpha_rounded,
+    _InventorySort.sellableAsc => Icons.arrow_downward_rounded,
+    _InventorySort.sellableDesc => Icons.arrow_upward_rounded,
+  };
+}
+
 class _InventoryPageState extends State<InventoryPage> {
   final _search = TextEditingController();
   late final InventoryService _service = InventoryService(db: widget.db);
@@ -42,6 +58,7 @@ class _InventoryPageState extends State<InventoryPage> {
   List<String> _categories = const [];
   List<String> _models = const [];
   bool _loading = true;
+  _InventorySort _sort = _InventorySort.name;
 
   @override
   void initState() {
@@ -93,6 +110,29 @@ class _InventoryPageState extends State<InventoryPage> {
     });
   }
 
+  List<StockRow> _sortedRows() {
+    final rows = [..._rows];
+    switch (_sort) {
+      case _InventorySort.name:
+        rows.sort((a, b) => a.product.name.compareTo(b.product.name));
+      case _InventorySort.sellableAsc:
+        rows.sort(
+          (a, b) => a.sellableThousandths.compareTo(b.sellableThousandths),
+        );
+      case _InventorySort.sellableDesc:
+        rows.sort(
+          (a, b) => b.sellableThousandths.compareTo(a.sellableThousandths),
+        );
+    }
+    return rows;
+  }
+
+  void _clearSearchAndFilters() {
+    _search.clear();
+    setState(() => _filter = const ProductFilter());
+    _load();
+  }
+
   Future<void> _openSetConversion() async {
     final converted = await showDialog<bool>(
       context: context,
@@ -105,9 +145,8 @@ class _InventoryPageState extends State<InventoryPage> {
     if (converted == true && mounted) {
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تنفيذ تحويل الطقم.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('تم تنفيذ تحويل الطقم.')));
     }
   }
 
@@ -175,8 +214,9 @@ class _InventoryPageState extends State<InventoryPage> {
               const SizedBox(height: 12),
               TextField(
                 controller: counted,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(
                   labelText: 'الكمية المجرودة',
                   border: OutlineInputBorder(),
@@ -235,9 +275,8 @@ class _InventoryPageState extends State<InventoryPage> {
       );
     } on Failure catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       counted.dispose();
       reason.dispose();
@@ -247,12 +286,16 @@ class _InventoryPageState extends State<InventoryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final brands = _brands;
-    final categories = _categories;
-    final models = _models;
+    final rows = _sortedRows();
+    final stats = _InventoryStats.from(rows);
+    final hasActiveQuery = _filter.isActive || _search.text.trim().isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+          child: _InventoryHeader(stats: stats),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
@@ -260,11 +303,38 @@ class _InventoryPageState extends State<InventoryPage> {
               Expanded(
                 child: TextField(
                   controller: _search,
-                  onChanged: (_) => _load(),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                  onChanged: (_) {
+                    setState(() {});
+                    _load();
+                  },
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'بحث بالاسم أو الكود',
-                    border: OutlineInputBorder(),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'مسح البحث',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _search.clear();
+                              setState(() {});
+                              _load();
+                            },
+                          ),
+                    filled: true,
+                    fillColor: theme.colorScheme.surfaceContainerLow,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.9,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -299,9 +369,9 @@ class _InventoryPageState extends State<InventoryPage> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: ProductFilterBar(
             value: _filter,
-            brands: brands,
-            categories: categories,
-            models: models,
+            brands: _brands,
+            categories: _categories,
+            models: _models,
             suppliers: _suppliers,
             showSupplier: widget.isOwnerDevice,
             onChanged: (next) {
@@ -310,6 +380,21 @@ class _InventoryPageState extends State<InventoryPage> {
             },
           ),
         ),
+        if (_filter.isActive)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: _ActiveFiltersRow(
+              filter: _filter,
+              supplierName: _filter.supplierId == null
+                  ? null
+                  : _supplierName(_filter.supplierId!),
+              onChanged: (next) {
+                setState(() => _filter = next);
+                _load();
+              },
+              onClearAll: _clearSearchAndFilters,
+            ),
+          ),
         if (!widget.canInventoryOps)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -318,48 +403,512 @@ class _InventoryPageState extends State<InventoryPage> {
               style: theme.textTheme.bodySmall,
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: _ResultsBar(
+            count: rows.length,
+            sort: _sort,
+            onSortChanged: (value) => setState(() => _sort = value),
+            hasActiveQuery: hasActiveQuery,
+            onClearQuery: _clearSearchAndFilters,
+          ),
+        ),
         Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _rows.isEmpty
-                  ? const Center(child: Text('لا توجد منتجات مطابقة.'))
-                  : ListView.separated(
-                      itemCount: _rows.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final row = _rows[index];
-                        return ListTile(
-                          leading: Icon(
-                            row.belowMinStock
-                                ? Icons.warning_amber_outlined
-                                : Icons.inventory_2_outlined,
-                            color: row.belowMinStock ? Colors.orange : null,
-                          ),
-                          title: Text(row.product.name),
-                          subtitle: Text(
-                            '${row.product.code} • '
-                            'متاح ${row.sellableThousandths / 1000}'
-                            '${row.effectiveReservedThousandths > 0 ? ' • محجوز ${row.effectiveReservedThousandths / 1000}' : ''}'
-                            '${row.product.minStockThousandths > 0 ? ' • حد أدنى ${row.product.minStockThousandths / 1000}' : ''}',
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '${row.effectiveQuantityThousandths / 1000}',
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              if (widget.canInventoryOps)
-                                IconButton(
-                                  tooltip: 'تسوية جرد',
-                                  icon: const Icon(Icons.fact_check_outlined),
-                                  onPressed: () => _adjust(row),
-                                ),
-                            ],
-                          ),
-                        );
-                      },
+          child: _buildBody(
+            context,
+            rows: rows,
+            canAdjust: widget.canInventoryOps,
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _supplierName(String id) {
+    for (final supplier in _suppliers) {
+      if (supplier.id == id) return supplier.name;
+    }
+    return id;
+  }
+
+  Widget _buildBody(
+    BuildContext context, {
+    required List<StockRow> rows,
+    required bool canAdjust,
+  }) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (rows.isEmpty) {
+      final hasActiveQuery = _filter.isActive || _search.text.trim().isNotEmpty;
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    hasActiveQuery
+                        ? Icons.search_off_rounded
+                        : Icons.inventory_2_outlined,
+                    size: 34,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  hasActiveQuery
+                      ? 'لا توجد منتجات مطابقة.'
+                      : 'لا توجد منتجات بعد.',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                if (hasActiveQuery)
+                  OutlinedButton.icon(
+                    onPressed: _clearSearchAndFilters,
+                    icon: const Icon(Icons.filter_alt_off_rounded),
+                    label: const Text('مسح البحث والفلاتر'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      itemCount: rows.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final row = rows[index];
+        return ListTile(
+          leading: Icon(
+            row.belowMinStock
+                ? Icons.warning_amber_outlined
+                : Icons.inventory_2_outlined,
+            color: row.belowMinStock ? Colors.orange : null,
+          ),
+          title: Text(row.product.name),
+          subtitle: Text(
+            '${row.product.code} • '
+            'متاح ${row.sellableThousandths / 1000}'
+            '${row.effectiveReservedThousandths > 0 ? ' • محجوز ${row.effectiveReservedThousandths / 1000}' : ''}'
+            '${row.product.minStockThousandths > 0 ? ' • حد أدنى ${row.product.minStockThousandths / 1000}' : ''}',
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${row.effectiveQuantityThousandths / 1000}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (canAdjust)
+                IconButton(
+                  tooltip: 'تسوية جرد',
+                  icon: const Icon(Icons.fact_check_outlined),
+                  onPressed: () => _adjust(row),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helper widgets: stats header, active filter chips, results bar
+// ---------------------------------------------------------------------------
+
+class _InventoryStats {
+  const _InventoryStats({
+    required this.total,
+    required this.belowMin,
+    required this.outOfStock,
+  });
+
+  factory _InventoryStats.from(List<StockRow> rows) {
+    var belowMin = 0;
+    var outOfStock = 0;
+    for (final row in rows) {
+      if (row.belowMinStock) belowMin++;
+      if (row.sellableThousandths <= 0) outOfStock++;
+    }
+    return _InventoryStats(
+      total: rows.length,
+      belowMin: belowMin,
+      outOfStock: outOfStock,
+    );
+  }
+
+  final int total;
+  final int belowMin;
+  final int outOfStock;
+}
+
+class _InventoryHeader extends StatelessWidget {
+  const _InventoryHeader({required this.stats});
+
+  final _InventoryStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [scheme.primary, const Color(0xFF0A5C4B)],
+        ),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.inventory_2_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'نظرة عامة على المخزون',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'المخزون الفعلي، المحجوز، والحد الأدنى',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.82),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _HeroStatPill(
+                label: 'المنتجات: ${stats.total}',
+                icon: Icons.inventory_2_outlined,
+              ),
+              _HeroStatPill(
+                label: 'تحت الحد الأدنى: ${stats.belowMin}',
+                icon: Icons.warning_amber_rounded,
+                highlight: stats.belowMin > 0,
+              ),
+              _HeroStatPill(
+                label: 'غير متوفر: ${stats.outOfStock}',
+                icon: Icons.remove_circle_outline,
+                highlight: stats.outOfStock > 0,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroStatPill extends StatelessWidget {
+  const _HeroStatPill({
+    required this.label,
+    required this.icon,
+    this.highlight = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = highlight ? const Color(0xFFFDE68A) : Colors.white;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveFiltersRow extends StatelessWidget {
+  const _ActiveFiltersRow({
+    required this.filter,
+    required this.supplierName,
+    required this.onChanged,
+    required this.onClearAll,
+  });
+
+  final ProductFilter filter;
+  final String? supplierName;
+  final ValueChanged<ProductFilter> onChanged;
+  final VoidCallback onClearAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (filter.brand != null)
+          _ActiveFilterChip(
+            label: 'الشركة: ${filter.brand}',
+            onRemoved: () => onChanged(filter.withBrand(null)),
+          ),
+        if (filter.supplierId != null)
+          _ActiveFilterChip(
+            label: 'المورد: ${supplierName ?? filter.supplierId}',
+            onRemoved: () => onChanged(filter.withSupplier(null)),
+          ),
+        if (filter.category != null)
+          _ActiveFilterChip(
+            label: 'التصنيف: ${filter.category}',
+            onRemoved: () => onChanged(filter.withCategory(null)),
+          ),
+        if (filter.model != null)
+          _ActiveFilterChip(
+            label: 'الموديل: ${filter.model}',
+            onRemoved: () => onChanged(filter.withModel(null)),
+          ),
+        TextButton.icon(
+          onPressed: onClearAll,
+          style: TextButton.styleFrom(
+            foregroundColor: scheme.primary,
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            minimumSize: const Size(0, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: const Icon(Icons.filter_alt_off_rounded, size: 17),
+          label: const Text('مسح الفلاتر'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ActiveFilterChip extends StatelessWidget {
+  const _ActiveFilterChip({required this.label, required this.onRemoved});
+
+  final String label;
+  final VoidCallback onRemoved;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsetsDirectional.only(start: 10, end: 2),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'إزالة الفلتر',
+            onPressed: onRemoved,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            iconSize: 16,
+            color: scheme.primary,
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultsBar extends StatelessWidget {
+  const _ResultsBar({
+    required this.count,
+    required this.sort,
+    required this.onSortChanged,
+    required this.hasActiveQuery,
+    required this.onClearQuery,
+  });
+
+  final int count;
+  final _InventorySort sort;
+  final ValueChanged<_InventorySort> onSortChanged;
+  final bool hasActiveQuery;
+  final VoidCallback onClearQuery;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      children: [
+        Icon(Icons.list_alt_rounded, size: 18, color: scheme.primary),
+        const SizedBox(width: 6),
+        Text(
+          'النتائج: $count',
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (hasActiveQuery) ...[
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'مسح البحث والفلاتر',
+            onPressed: onClearQuery,
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            icon: const Icon(Icons.filter_alt_off_outlined),
+          ),
+        ],
+        const Spacer(),
+        PopupMenuButton<_InventorySort>(
+          tooltip: 'ترتيب النتائج',
+          initialValue: sort,
+          onSelected: onSortChanged,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          itemBuilder: (context) => [
+            for (final option in _InventorySort.values)
+              PopupMenuItem<_InventorySort>(
+                value: option,
+                child: Row(
+                  children: [
+                    Icon(
+                      option.icon,
+                      size: 18,
+                      color: option == sort
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        option.label,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: option == sort
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: option == sort ? scheme.primary : null,
+                        ),
+                      ),
+                    ),
+                    if (option == sort)
+                      Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
+                  ],
+                ),
+              ),
+          ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.8),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.sort_rounded, size: 16, color: scheme.primary),
+                const SizedBox(width: 5),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: Text(
+                    sort.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 17,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -418,7 +967,8 @@ class _SetConversionDialogState extends State<_SetConversionDialog> {
       _recipe = const [];
     });
     if (setId == null) return;
-    final rows = await ProductCatalogService(db: widget.db).setComponents(setId);
+    final rows = await ProductCatalogService(db: widget.db)
+        .setComponents(setId);
     final products = await widget.db.select(widget.db.localProducts).get();
     final names = {for (final product in products) product.id: product.name};
     if (!mounted) return;
@@ -510,15 +1060,15 @@ class _SetConversionDialogState extends State<_SetConversionDialog> {
                         child: Text('تجميع الطقم من المكونات'),
                       ),
                     ],
-                    onChanged: (value) => setState(
-                      () => _direction = value ?? 'disassembly',
-                    ),
+                    onChanged: (value) =>
+                        setState(() => _direction = value ?? 'disassembly'),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _quantity,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'الكمية (عدد الأطقم)',
                       border: OutlineInputBorder(),
@@ -537,8 +1087,9 @@ class _SetConversionDialogState extends State<_SetConversionDialog> {
                     const SizedBox(height: 8),
                     Text(
                       _error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ],
                 ],
@@ -595,8 +1146,9 @@ class _BranchTransferDispatchDialog extends StatefulWidget {
 
 class _BranchTransferDispatchDialogState
     extends State<_BranchTransferDispatchDialog> {
-  late final BranchTransferService _service =
-      BranchTransferService(db: widget.db);
+  late final BranchTransferService _service = BranchTransferService(
+    db: widget.db,
+  );
   final _productSearch = TextEditingController();
   List<LocalBranche> _branches = const [];
   List<LocalProduct> _products = const [];
@@ -625,8 +1177,9 @@ class _BranchTransferDispatchDialogState
     final products = await widget.db.select(widget.db.localProducts).get();
     if (!mounted) return;
     setState(() {
-      _branches =
-          branches.where((branch) => branch.id != widget.fromBranchId).toList();
+      _branches = branches
+          .where((branch) => branch.id != widget.fromBranchId)
+          .toList();
       _products = products;
     });
   }
@@ -684,9 +1237,9 @@ class _BranchTransferDispatchDialogState
     final matches = query.isEmpty
         ? const <LocalProduct>[]
         : _products
-            .where((p) => p.name.contains(query) || p.code.contains(query))
-            .take(6)
-            .toList();
+              .where((p) => p.name.contains(query) || p.code.contains(query))
+              .take(6)
+              .toList();
     return AlertDialog(
       title: const Text('تحويل مخزون بين الفروع'),
       content: SizedBox(
@@ -765,8 +1318,8 @@ class _BranchTransferDispatchDialogState
                                     controller: _lines[i].quantity,
                                     keyboardType:
                                         const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
+                                          decimal: true,
+                                        ),
                                     decoration: const InputDecoration(
                                       labelText: 'الكمية',
                                       isDense: true,
@@ -787,10 +1340,7 @@ class _BranchTransferDispatchDialogState
                     ),
             ),
             if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
           ],
         ),
       ),
@@ -833,8 +1383,9 @@ class _BranchTransfersDialog extends StatefulWidget {
 }
 
 class _BranchTransfersDialogState extends State<_BranchTransfersDialog> {
-  late final BranchTransferService _service =
-      BranchTransferService(db: widget.db);
+  late final BranchTransferService _service = BranchTransferService(
+    db: widget.db,
+  );
   List<BranchTransferView> _transfers = const [];
   Map<String, String> _branchNames = const {};
   bool _loading = true;
@@ -951,43 +1502,43 @@ class _BranchTransfersDialogState extends State<_BranchTransfersDialog> {
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _transfers.isEmpty
-                ? const Center(child: Text('لا توجد تحويلات لهذا الفرع.'))
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: ListView(
-                          children: [
-                            if (incoming.isNotEmpty) ...[
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 4),
-                                child: Text(
-                                  'واردة إلى فرعك',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              for (final view in incoming) _tile(view),
-                            ],
-                            if (outgoing.isNotEmpty) ...[
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 4),
-                                child: Text(
-                                  'صادرة من فرعك',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              for (final view in outgoing) _tile(view),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (_error != null)
-                        Text(
-                          _error!,
-                          style: TextStyle(color: theme.colorScheme.error),
-                        ),
-                    ],
+            ? const Center(child: Text('لا توجد تحويلات لهذا الفرع.'))
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        if (incoming.isNotEmpty) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 4),
+                            child: Text(
+                              'واردة إلى فرعك',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          for (final view in incoming) _tile(view),
+                        ],
+                        if (outgoing.isNotEmpty) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 4),
+                            child: Text(
+                              'صادرة من فرعك',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          for (final view in outgoing) _tile(view),
+                        ],
+                      ],
+                    ),
                   ),
+                  if (_error != null)
+                    Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                ],
+              ),
       ),
       actions: [
         TextButton(
