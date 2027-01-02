@@ -179,44 +179,48 @@ class InventoryService {
     if (trimmedReason.isEmpty) {
       throw const ValidationFailure('سبب التسوية مطلوب.');
     }
-    final product = await (db.select(db.localProducts)
-          ..where((t) => t.id.equals(productId)))
-        .getSingleOrNull();
-    if (product == null) {
-      throw const ValidationFailure('المنتج غير موجود.');
-    }
-    final server = await (db.select(db.localBranchStock)
-          ..where((t) =>
-              t.branchId.equals(branchId) & t.productId.equals(productId)))
-        .getSingleOrNull();
-    final effective = await LocalStockDeltaLedger(db).effectiveStock(
-      serverQuantityThousandths: server?.serverQuantityThousandths ?? 0,
-      serverReservedThousandths: server?.serverReservedQtyThousandths ?? 0,
-      branchId: branchId,
-      productId: productId,
-    );
-    final expected = effective.effectiveQuantityThousandths;
-    final delta = countedQtyThousandths - expected;
-    if (delta == 0) {
-      throw const ValidationFailure('الكمية مطابقة للمخزون؛ لا حاجة لتسوية.');
-    }
-
     final adjustmentId = newId();
     final itemId = newId();
     final entryId = newId();
     final clientTxUuid = newId();
     final docNumber = 'ADJ-${clientCreatedAt.millisecondsSinceEpoch}';
-    // Without a cost there is nothing to post to the ledger.
-    final journal = unitCostPiasters > 0
-        ? journalEngine.buildInventoryDifferenceEntry(
-            branchId: branchId,
-            deltaQtyThousandths: delta,
-            unitCostPiasters: unitCostPiasters,
-            reasonLabel: 'تسوية جرد: $trimmedReason',
-          )
-        : null;
+    late int expected;
+    late int delta;
+    JournalEntrySpec? journal;
 
     await db.transaction(() async {
+      final product = await (db.select(db.localProducts)
+            ..where((t) => t.id.equals(productId)))
+          .getSingleOrNull();
+      if (product == null) {
+        throw const ValidationFailure('المنتج غير موجود.');
+      }
+      final server = await (db.select(db.localBranchStock)
+            ..where((t) =>
+                t.branchId.equals(branchId) & t.productId.equals(productId)))
+          .getSingleOrNull();
+      final effective = await LocalStockDeltaLedger(db).effectiveStock(
+        serverQuantityThousandths: server?.serverQuantityThousandths ?? 0,
+        serverReservedThousandths: server?.serverReservedQtyThousandths ?? 0,
+        branchId: branchId,
+        productId: productId,
+      );
+      expected = effective.effectiveQuantityThousandths;
+      delta = countedQtyThousandths - expected;
+      if (delta == 0) {
+        throw const ValidationFailure('الكمية مطابقة للمخزون؛ لا حاجة لتسوية.');
+      }
+
+      // Without a cost there is nothing to post to the ledger.
+      journal = unitCostPiasters > 0
+          ? journalEngine.buildInventoryDifferenceEntry(
+              branchId: branchId,
+              deltaQtyThousandths: delta,
+              unitCostPiasters: unitCostPiasters,
+              reasonLabel: 'تسوية جرد: $trimmedReason',
+            )
+          : null;
+
       await db.into(db.localInventoryAdjustments).insert(
             LocalInventoryAdjustmentsCompanion.insert(
               id: adjustmentId,

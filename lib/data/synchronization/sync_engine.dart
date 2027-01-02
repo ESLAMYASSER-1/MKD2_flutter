@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -76,6 +77,19 @@ class SyncRunReport {
   const SyncRunReport({required this.push, required this.pulls});
 }
 
+/// A queued sync request waiting for the active run to complete.
+class _QueuedRun {
+  final List<String> tables;
+  final void Function(SyncProgress progress)? onProgress;
+  final Completer<SyncRunReport> completer;
+
+  _QueuedRun({
+    required this.tables,
+    this.onProgress,
+    required this.completer,
+  });
+}
+
 /// Live progress of a sync run: [value] is a 0..1 fraction of the whole run
 /// (push rows + pull tables), or null for an indeterminate step.
 class SyncProgress {
@@ -113,6 +127,7 @@ class SyncEngine {
   DateTime? _lastSuccessfulSyncAt;
   String? _lastSyncError;
   Future<SyncRunReport>? _activeRun;
+  final List<_QueuedRun> _pendingRuns = <_QueuedRun>[];
   final List<SyncLogEntry> _logEntries = <SyncLogEntry>[];
 
   DateTime? get lastSuccessfulSyncAt => _lastSuccessfulSyncAt;
@@ -159,6 +174,25 @@ class SyncEngine {
     return count;
   }
 
+  /// Resets `voided_dependency` outbox entries back to `pending` so they can be
+  /// retried once the Owner has re-instated the rejected dependency. Dependent
+  /// rows remain blocked until their own dependency clears during the next push.
+  Future<int> unvoidOutbox() async {
+    final count = await (db.update(db.syncOutbox)
+          ..where((t) => t.status.equals(OutboxDbStatus.voidedDependency)))
+        .write(
+      const SyncOutboxCompanion(
+        status: Value(OutboxDbStatus.pending),
+        retryCount: Value(0),
+        lastError: Value(null),
+      ),
+    );
+    if (count > 0) {
+      _log('INFO', 'Owner un-voided $count outbox rows to pending');
+    }
+    return count;
+  }
+
   SyncEngine({
     required this.db,
     required this.transport,
@@ -180,9 +214,21 @@ class SyncEngine {
   }) async {
     // Recover rows left in `in_flight` by an unexpected app close/crash so they
     // are safely retried (server RPCs are idempotent by client_tx_uuid).
+    // Rows exhausted beyond maxTransientRetries are moved to `failed` instead
+    // of endlessly retrying.
     await (db.update(db.syncOutbox)
-          ..where((t) => t.status.equals(OutboxDbStatus.inFlight)))
+          ..where((t) => t.status.equals(OutboxDbStatus.inFlight)
+              & t.retryCount.isSmallerThanValue(maxTransientRetries)))
         .write(const SyncOutboxCompanion(status: Value(OutboxDbStatus.pending)));
+    await (db.update(db.syncOutbox)
+          ..where((t) => t.status.equals(OutboxDbStatus.inFlight)
+              & t.retryCount.isBiggerOrEqualValue(maxTransientRetries)))
+        .write(
+      const SyncOutboxCompanion(
+        status: Value(OutboxDbStatus.failed),
+        lastError: Value('max_transient_retries_exhausted'),
+      ),
+    );
 
     final rows = await (db.select(db.syncOutbox)
           ..where((t) => t.status.isIn(
@@ -206,6 +252,22 @@ class SyncEngine {
               ])))
         .get();
     final blocked = {for (final row in blockedRows) row.clientTxUuid};
+
+    // Compute transitive closure: a row whose dependency chain leads to a
+    // rejected/failed/held ancestor is blocked too, regardless of processing
+    // order. Iterate until no new rows are added.
+    var closureChanged = true;
+    while (closureChanged) {
+      closureChanged = false;
+      for (final row in rows) {
+        if (row.dependsOnTxUuid != null &&
+            !blocked.contains(row.clientTxUuid) &&
+            blocked.contains(row.dependsOnTxUuid)) {
+          blocked.add(row.clientTxUuid);
+          closureChanged = true;
+        }
+      }
+    }
 
     var pushed = 0;
     var held = 0;
@@ -253,7 +315,8 @@ class SyncEngine {
       }
 
       if (result.upgradeRequired) {
-        // 426: keep the row pending/intact and stop pushing this run.
+        // 426: stop pushing immediately and keep the row pending/intact so
+        // the client does not send incompatible events before upgrading.
         await _updateOutbox(
           row.id,
           SyncOutboxCompanion(
@@ -262,7 +325,7 @@ class SyncEngine {
           ),
         );
         _lastSyncError = result.errorCode ?? '426_upgrade_required';
-        _log('WARN', 'Push halted: upgrade required (426)');
+        _log('WARN', 'Push: upgrade required (426) for ${row.eventType}; stopping push');
         upgradeRequired = true;
         break;
       }
@@ -471,7 +534,11 @@ class SyncEngine {
   /// bootstrap fallback (which made every later server change invisible).
   Future<void> resetPullState() async {
     await db.transaction(() async {
-      await db.delete(db.syncCursors).go();
+      // Preserve __doc_seq__: the offline document-number counter lives here
+      // and must not be reset by a full resync, or document numbers collide.
+      await (db.delete(db.syncCursors)
+            ..where((t) => t.tableKey.isNotIn(['__doc_seq__'])))
+        .go();
       final tables = await db
           .customSelect(
             "select name from sqlite_master where type = 'table' "
@@ -497,13 +564,67 @@ class SyncEngine {
     void Function(SyncProgress progress)? onProgress,
   }) {
     final active = _activeRun;
-    if (active != null) return active;
+    if (active != null) {
+      // Queue this request to run after the active run completes, so no
+      // caller's tables are silently dropped.
+      final completer = Completer<SyncRunReport>();
+      _pendingRuns.add(_QueuedRun(
+        tables: tables,
+        onProgress: onProgress,
+        completer: completer,
+      ));
+      return completer.future;
+    }
     final run = _runOnceImpl(tables: tables, onProgress: onProgress);
     _activeRun = run;
     return run.whenComplete(() {
       if (identical(_activeRun, run)) {
         _activeRun = null;
       }
+      _processPendingRuns();
+    });
+  }
+
+  /// Starts the next queued sync run, if any, using the union of all queued
+  /// table lists so no table is dropped.
+  void _processPendingRuns() {
+    if (_activeRun != null || _pendingRuns.isEmpty) return;
+    final queued = List<_QueuedRun>.from(_pendingRuns);
+    _pendingRuns.clear();
+    final mergedTables = <String>{};
+    final progressCallbacks = <void Function(SyncProgress)?>[];
+    for (final q in queued) {
+      mergedTables.addAll(q.tables);
+      if (q.onProgress != null) progressCallbacks.add(q.onProgress);
+    }
+    final merged = mergedTables.toList();
+    void mergedProgress(SyncProgress p) {
+      for (final cb in progressCallbacks) {
+        cb?.call(p);
+      }
+    }
+    final run = _runOnceImpl(tables: merged, onProgress: mergedProgress);
+    _activeRun = run;
+    run.then((report) {
+      if (identical(_activeRun, run)) {
+        _activeRun = null;
+      }
+      for (final q in queued) {
+        if (!q.completer.isCompleted) {
+          q.completer.complete(report);
+        }
+      }
+      _processPendingRuns();
+    }).catchError((error) {
+      if (identical(_activeRun, run)) {
+        _activeRun = null;
+      }
+      for (final q in queued) {
+        if (!q.completer.isCompleted) {
+          q.completer.completeError(error);
+        }
+      }
+      _processPendingRuns();
     });
   }
 
@@ -595,7 +716,9 @@ class SyncEngine {
     // Prevent unbounded outbox growth; keep recent synced rows for diagnostics.
     try {
       await cleanupSyncedOutbox();
-    } catch (_) {}
+    } catch (e) {
+      _log('WARN', 'Outbox cleanup failed: $e');
+    }
     onProgress?.call(
       const SyncProgress(label: 'اكتملت المزامنة', value: 1),
     );

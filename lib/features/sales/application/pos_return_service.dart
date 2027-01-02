@@ -169,6 +169,9 @@ class PosReturnService {
     var costOfReturned = 0;
     var flaggedOver14Days = false;
 
+    // First pass: validate all lines and compute gross lines.
+    final grossLines = <int>[];
+    var totalGrossLines = 0;
     for (final line in request.lines) {
       if (line.quantityThousandths <= 0) {
         throw const ReturnValidationException(
@@ -209,15 +212,38 @@ class PosReturnService {
         item.lineTotalPiasters,
         line.quantityThousandths,
       );
+      grossLines.add(grossLine);
+      totalGrossLines += grossLine;
+    }
+
+    // Expected proportional total (truncated). The last allocation absorbs the
+    // rounding remainder so the sum of all refunds equals this exactly.
+    final expectedTotal = goodsSubtotal > 0
+        ? (totalGrossLines * netGoodsTotal) ~/ goodsSubtotal
+        : totalGrossLines;
+
+    // Second pass: allocate discount-proportional refunds.
+    // All but the last line use truncation; the last absorbs the remainder.
+    var allocatedSoFar = 0;
+    for (var i = 0; i < request.lines.length; i++) {
+      final line = request.lines[i];
+      final item = itemsById[line.invoiceItemId]!;
+      final grossLine = grossLines[i];
+      final isLast = i == request.lines.length - 1;
+
       // Allocate the invoice-level discount to the returned goods so a return
       // is worth exactly what the customer paid for it, not more.
       final refund = goodsSubtotal > 0
-          ? (grossLine * netGoodsTotal) ~/ goodsSubtotal
+          ? (isLast
+              ? expectedTotal - allocatedSoFar
+              : (grossLine * netGoodsTotal) ~/ goodsSubtotal)
           : grossLine;
+      allocatedSoFar += refund;
       rawTotal += refund;
       rawRefunds.add(refund);
       returnItems.add(item);
 
+      final sold = item.qtyThousandths;
       final cost = await (db.select(db.localSalesInvoiceItemCosts)
             ..where((t) => t.invoiceItemId.equals(item.id)))
           .getSingleOrNull();
@@ -423,11 +449,18 @@ class PosReturnService {
               ..where((t) => t.id.equals(invoice.customerId!)))
             .getSingleOrNull();
         if (customer != null) {
+          await db.customUpdate(
+            'update local_customers set balance_piasters = balance_piasters - ? where id = ?',
+            variables: [
+              Variable.withInt(debtReduced),
+              Variable.withString(customer.id),
+            ],
+            updates: {db.localCustomers},
+          );
           await (db.update(db.localCustomers)
                 ..where((t) => t.id.equals(customer.id)))
               .write(
             LocalCustomersCompanion(
-              balancePiasters: Value(customer.balancePiasters - debtReduced),
               lastActivityAt: Value(request.clientCreatedAt.toUtc()),
             ),
           );

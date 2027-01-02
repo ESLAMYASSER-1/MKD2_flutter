@@ -93,11 +93,47 @@ class PosCreditPaymentService {
       throw const CreditPaymentException('العميل غير موجود.');
     }
 
+    // Idempotency: a payment with this clientTxUuid was already committed.
+    // Replaying it must not create a second receipt, cashbox movement, or
+    // allocation set. (A unique DB index on local_sales_payments.client_tx_uuid
+    // is also recommended to close the concurrent-insert race.)
+    final existingPayment = await (db.select(db.localSalesPayments)
+          ..where((t) => t.clientTxUuid.equals(request.clientTxUuid)))
+        .getSingleOrNull();
+    if (existingPayment != null) {
+      final allocs = await (db.select(db.localPaymentAllocations)
+            ..where((t) => t.paymentId.equals(existingPayment.id)))
+          .get();
+      final allocated = allocs.fold<int>(0, (sum, a) => sum + a.amountPiasters);
+      final freshCustomer = await (db.select(db.localCustomers)
+            ..where((t) => t.id.equals(request.customerId)))
+          .getSingleOrNull();
+      return PosCreditPaymentResult(
+        paymentId: existingPayment.id,
+        receiptNumber: existingPayment.receiptNumber ?? '',
+        amountPiasters: existingPayment.amountPiasters,
+        allocatedPiasters: allocated,
+        unallocatedPiasters:
+            existingPayment.amountPiasters - allocated,
+        customerBalanceAfterPiasters: freshCustomer?.balancePiasters ?? 0,
+        paymentMethod: existingPayment.paymentMethod ?? 'cash',
+        journal: const JournalEntrySpec(
+          description: 'تحصيل من عميل (مكرر - تم تجاهله)',
+          lines: [],
+        ),
+      );
+    }
+
     // The original invoice is never rewritten: its open amount is derived from
     // the allocations and returns, so allocate against that.
+    // G-1: Collections are branch-scoped — cash taken at a branch reduces
+    // that branch's AR, not another branch's. G-2: Deposit reservations book
+    // to Customer Deposits (2201), not AR (1201), so they are settled at
+    // delivery time, not through the general collection screen.
     final customerInvoices = await (db.select(db.localSalesInvoices)
           ..where((t) =>
               t.customerId.equals(request.customerId) &
+              t.branchId.equals(request.branchId) &
               t.status.isIn(const ['posted', 'delivered', 'partially_delivered']))
           ..orderBy([(t) => OrderingTerm.asc(t.clientCreatedAt)]))
         .get();
@@ -105,6 +141,13 @@ class PosCreditPaymentService {
     var left = request.amountPiasters;
     final allocations = <(String invoiceId, int amount)>[];
     for (final invoice in customerInvoices) {
+      // G-2: deposit reservations (still posted) book to Customer Deposits
+      // (2201), not AR (1201); they are settled at delivery time, not via
+      // collections.
+      if (invoice.saleType == 'deposit_reservation' &&
+          invoice.status == 'posted') {
+        continue;
+      }
       if (left <= 0) break;
       final open = await openAmountOf(db, invoice);
       if (open <= 0) continue;
@@ -113,9 +156,8 @@ class PosCreditPaymentService {
       left -= take;
     }
     final allocated = request.amountPiasters - left;
-    // A payment is cash in and reduces the customer's net balance by the whole
-    // amount; whatever was not allocated stays as credit (a negative balance).
-    final balanceAfter = customer.balancePiasters - request.amountPiasters;
+    // The exact post-payment balance is computed inside the transaction from a
+    // fresh read so concurrent changes are not lost (no stale absolute write).
 
     final journal = JournalEntrySpec(
       description: 'تحصيل من عميل',
@@ -139,6 +181,7 @@ class PosCreditPaymentService {
 
     late String shiftId;
     final entryId = newId();
+    int balanceAfter = 0;
 
     await db.transaction(() async {
       shiftId = (await LocalCashboxShiftResolver(db, newId: newId).resolveOrOpen(
@@ -183,11 +226,24 @@ class PosCreditPaymentService {
         );
       }
 
+      // Fresh read inside the transaction + atomic relative update: never
+      // clobber a concurrent balance change (lost update).
+      final freshCustomer = await (db.select(db.localCustomers)
+            ..where((t) => t.id.equals(request.customerId)))
+          .getSingle();
+      balanceAfter = freshCustomer.balancePiasters - request.amountPiasters;
+      await db.customUpdate(
+        'update local_customers set balance_piasters = balance_piasters - ? where id = ?',
+        variables: [
+          Variable.withInt(request.amountPiasters),
+          Variable.withString(request.customerId),
+        ],
+        updates: {db.localCustomers},
+      );
       await (db.update(db.localCustomers)
             ..where((t) => t.id.equals(request.customerId)))
           .write(
         LocalCustomersCompanion(
-          balancePiasters: Value(balanceAfter),
           lastActivityAt: Value(request.clientCreatedAt.toUtc()),
         ),
       );

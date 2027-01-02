@@ -131,11 +131,36 @@ class _SyncDiagnosticsPageState extends State<SyncDiagnosticsPage> {
       await repo.saveResolution(resolution);
       if (action == ConflictResolutionAction.retry &&
           conflict.clientTxUuid != null) {
+        // Re-check whether the dependency is still blocked. If so, mark as
+        // held_dependency instead of pending so the row doesn't falsely appear
+        // ready to push.
+        final ownRow = await (widget.db.select(widget.db.syncOutbox)
+              ..where((t) => t.clientTxUuid.equals(conflict.clientTxUuid!)))
+            .getSingleOrNull();
+        final depUuid = ownRow?.dependsOnTxUuid;
+        bool depIsBlocked = false;
+        if (depUuid != null) {
+          final depRow = await (widget.db.select(widget.db.syncOutbox)
+                ..where((t) => t.clientTxUuid.equals(depUuid)))
+              .getSingleOrNull();
+          final blockedStatuses = <String>[
+            OutboxDbStatus.rejectedReview,
+            OutboxDbStatus.voidedDependency,
+            OutboxDbStatus.heldDependency,
+            OutboxDbStatus.failed,
+          ];
+          depIsBlocked = depRow?.status != null &&
+              blockedStatuses.contains(depRow!.status);
+        }
+
+        final newStatus = depIsBlocked
+            ? OutboxDbStatus.heldDependency
+            : OutboxDbStatus.pending;
         await (widget.db.update(
           widget.db.syncOutbox,
         )..where((t) => t.clientTxUuid.equals(conflict.clientTxUuid!))).write(
-          const SyncOutboxCompanion(
-            status: Value(OutboxDbStatus.pending),
+          SyncOutboxCompanion(
+            status: Value(newStatus),
             retryCount: Value(0),
             lastError: Value(null),
           ),

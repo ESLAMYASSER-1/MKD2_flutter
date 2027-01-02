@@ -49,6 +49,7 @@ class PosInvoiceCancelResult {
   final String reversalInvoiceId;
   final String reversalInvoiceNumber;
   final int cashRefundPiasters;
+  final int electronicRefundPiasters;
   final int customerBalanceReducedPiasters;
   final int restoredStockThousandths;
   final JournalEntrySpec? journal;
@@ -57,6 +58,7 @@ class PosInvoiceCancelResult {
     required this.reversalInvoiceId,
     required this.reversalInvoiceNumber,
     required this.cashRefundPiasters,
+    required this.electronicRefundPiasters,
     required this.customerBalanceReducedPiasters,
     required this.restoredStockThousandths,
     this.journal,
@@ -79,15 +81,50 @@ class PosInvoiceCancelService {
     this.journalEngine = const AccountingJournalEngine(),
   }) : newId = newId ?? (() => const Uuid().v4());
 
-  /// Cash (and electronic money) actually received when the invoice was sold.
+  /// Cash actually received when the invoice was sold (payment_method is null or 'cash').
   Future<int> _cashTakenAtSale(String invoiceId) async {
     final rows = await (db.select(db.localCashboxMovements)
           ..where((t) =>
               t.sourceId.equals(invoiceId) &
               t.sourceType.equals('sale') &
-              t.direction.equals('in')))
+              t.direction.equals('in') &
+              (t.paymentMethod.isNull() | t.paymentMethod.equals('cash'))))
         .get();
     return rows.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+  }
+
+  /// Electronic money actually received when the invoice was sold
+  /// (payment_method != 'cash').
+  Future<int> _electronicTakenAtSale(String invoiceId) async {
+    final rows = await (db.select(db.localCashboxMovements)
+          ..where((t) =>
+              t.sourceId.equals(invoiceId) &
+              t.sourceType.equals('sale') &
+              t.direction.equals('in') &
+              t.paymentMethod.isNotNull() &
+              t.paymentMethod.isNotIn(const ['cash'])))
+        .get();
+    return rows.fold<int>(0, (sum, row) => sum + row.amountPiasters);
+  }
+
+  /// Default refund method: prefer the original tender. If any cash was taken,
+  /// refund cash; otherwise use the first electronic method found, else 'cash'.
+  Future<String> _defaultRefundMethod(String invoiceId) async {
+    final cash = await _cashTakenAtSale(invoiceId);
+    if (cash > 0) return 'cash';
+    final rows = await (db.select(db.localCashboxMovements)
+          ..where((t) =>
+              t.sourceId.equals(invoiceId) &
+              t.sourceType.equals('sale') &
+              t.direction.equals('in') &
+              t.paymentMethod.isNotNull() &
+              t.paymentMethod.isNotIn(const ['cash']))
+          ..limit(1))
+        .get();
+    if (rows.isNotEmpty) {
+      return rows.first.paymentMethod ?? 'cash';
+    }
+    return 'cash';
   }
 
   Future<PosInvoiceCancelResult> cancel(PosInvoiceCancelRequest request) async {
@@ -100,9 +137,6 @@ class PosInvoiceCancelService {
     if (invoice == null) {
       throw const CancelValidationException('الفاتورة غير موجودة.');
     }
-    if (invoice.status != 'posted') {
-      throw const CancelValidationException('لا يمكن إلغاء فاتورة غير مرحّلة.');
-    }
     if (invoice.saleType == 'deposit_reservation') {
       throw const CancelValidationException(
         'فاتورة الحجز تُلغى من شاشة الحجوزات.',
@@ -113,40 +147,25 @@ class PosInvoiceCancelService {
         'لا يمكن إلغاء مستند عكسي.',
       );
     }
-    final alreadyReversed = await (db.select(db.localSalesInvoices)
-          ..where((t) => t.reversalOf.equals(invoice.id)))
-        .getSingleOrNull();
-    if (alreadyReversed != null) {
-      throw const CancelValidationException('الفاتورة ملغاة بالفعل.');
-    }
-    final existingReturns = await (db.select(db.localSalesReturns)
-          ..where((t) =>
-              t.originalInvoiceId.equals(invoice.id) &
-              t.status.equals('posted')))
-        .get();
-    if (existingReturns.isNotEmpty) {
-      throw const CancelValidationException(
-        'لا يمكن إلغاء فاتورة عليها استرجاعات. ألغِ الاسترجاع أولاً.',
-      );
-    }
 
     final items = await (db.select(db.localSalesInvoiceItems)
           ..where((t) => t.invoiceId.equals(invoice.id)))
         .get();
 
-    // What was really taken at the sale: the cashbox movement. `paidPiasters`
-    // also contains any store credit the sale consumed, and refunding that as
-    // cash would empty the drawer for money that was never received.
+    // What was really taken at the sale: split cash vs electronic so each
+    // tender is refunded the same way it was collected.
     final cashAtSale = await _cashTakenAtSale(invoice.id);
-    final collections = await allocatedToInvoice(db, invoice.id);
-    if (collections > 0) {
-      throw const CancelValidationException(
-        'الفاتورة عليها تحصيلات. لا يمكن إلغاؤها قبل معالجة التحصيلات.',
-      );
-    }
+    final electronicAtSale = await _electronicTakenAtSale(invoice.id);
     // The AR the sale created (cash + credit applied = paid, rest = debt).
-    final arCreated = invoice.totalPiasters - cashAtSale;
+    final arCreated = invoice.totalPiasters - cashAtSale - electronicAtSale;
+    // Refund each tender the way it was received: cash as cash, electronic as
+    // electronic. Default the refund method to the original tender.
     final cashRefund = cashAtSale;
+    final electronicRefund = electronicAtSale;
+    final effectiveRefundMethod =
+        request.refundPaymentMethod == 'cash' && cashAtSale == 0
+            ? await _defaultRefundMethod(invoice.id)
+            : request.refundPaymentMethod;
     final balanceReduced = invoice.customerId == null ? 0 : arCreated;
     final restoredStock =
         items.fold<int>(0, (sum, item) => sum + item.qtyThousandths);
@@ -200,6 +219,39 @@ class PosInvoiceCancelService {
       ))
           .id;
 
+      // Re-fetch the invoice inside the transaction and re-validate all
+      // concurrency-sensitive conditions before making any changes.
+      final freshInvoice = await (db.select(db.localSalesInvoices)
+            ..where((t) => t.id.equals(invoice.id)))
+          .getSingle();
+      if (freshInvoice.status != 'posted') {
+        throw const CancelValidationException(
+          'لا يمكن إلغاء فاتورة غير مرحّلة.',
+        );
+      }
+      final alreadyReversed = await (db.select(db.localSalesInvoices)
+            ..where((t) => t.reversalOf.equals(freshInvoice.id)))
+          .getSingleOrNull();
+      if (alreadyReversed != null) {
+        throw const CancelValidationException('الفاتورة ملغاة بالفعل.');
+      }
+      final existingReturns = await (db.select(db.localSalesReturns)
+            ..where((t) =>
+                t.originalInvoiceId.equals(freshInvoice.id) &
+                t.status.equals('posted')))
+          .get();
+      if (existingReturns.isNotEmpty) {
+        throw const CancelValidationException(
+          'لا يمكن إلغاء فاتورة عليها استرجاعات. ألغِ الاسترجاع أولاً.',
+        );
+      }
+      final txCollections = await allocatedToInvoice(db, freshInvoice.id);
+      if (txCollections > 0) {
+        throw const CancelValidationException(
+          'الفاتورة عليها تحصيلات. لا يمكن إلغاؤها قبل معالجة التحصيلات.',
+        );
+      }
+
       // Counter-document with mirrored (negative) totals.
       await db.into(db.localSalesInvoices).insert(
             LocalSalesInvoicesCompanion.insert(
@@ -215,7 +267,7 @@ class PosInvoiceCancelService {
               discountPiasters: Value(-invoice.discountPiasters),
               taxPiasters: Value(-invoice.taxPiasters),
               totalPiasters: -invoice.totalPiasters,
-              paidPiasters: -cashRefund,
+              paidPiasters: -(cashRefund + electronicRefund),
               remainingPiasters: Value(-arCreated),
               reversalOf: Value(invoice.id),
               clientCreatedAt: request.clientCreatedAt.toUtc(),
@@ -252,9 +304,26 @@ class PosInvoiceCancelService {
                 branchId: Value(request.branchId),
                 shiftId: Value(shiftId),
                 employeeId: Value(request.employeeId),
-                paymentMethod: Value(request.refundPaymentMethod),
+                paymentMethod: Value(effectiveRefundMethod),
                 direction: const Value('out'),
                 amountPiasters: Value(cashRefund),
+                sourceType: const Value('invoice_cancel'),
+                sourceId: Value(request.reversalInvoiceId),
+                createdAt: Value(request.clientCreatedAt.toUtc()),
+              ),
+            );
+      }
+      if (electronicRefund > 0) {
+        await db.into(db.localCashboxMovements).insert(
+              LocalCashboxMovementsCompanion.insert(
+                id: newId(),
+                clientTxUuid: Value(request.clientTxUuid),
+                branchId: Value(request.branchId),
+                shiftId: Value(shiftId),
+                employeeId: Value(request.employeeId),
+                paymentMethod: Value(effectiveRefundMethod),
+                direction: const Value('out'),
+                amountPiasters: Value(electronicRefund),
                 sourceType: const Value('invoice_cancel'),
                 sourceId: Value(request.reversalInvoiceId),
                 createdAt: Value(request.clientCreatedAt.toUtc()),
@@ -267,12 +336,19 @@ class PosInvoiceCancelService {
               ..where((t) => t.id.equals(invoice.customerId!)))
             .getSingleOrNull();
         if (customer != null) {
+          // No clamp: an existing credit must be restored exactly.
+          await db.customUpdate(
+            'update local_customers set balance_piasters = balance_piasters - ? where id = ?',
+            variables: [
+              Variable.withInt(balanceReduced),
+              Variable.withString(customer.id),
+            ],
+            updates: {db.localCustomers},
+          );
           await (db.update(db.localCustomers)
                 ..where((t) => t.id.equals(customer.id)))
               .write(
             LocalCustomersCompanion(
-              // No clamp: an existing credit must be restored exactly.
-              balancePiasters: Value(customer.balancePiasters - balanceReduced),
               lastActivityAt: Value(request.clientCreatedAt.toUtc()),
             ),
           );
@@ -288,14 +364,22 @@ class PosInvoiceCancelService {
         ),
       );
 
-      await (db.update(db.localSalesInvoices)
-            ..where((t) => t.id.equals(invoice.id)))
+      // Optimistic status transition: only reverse if still 'posted', so a
+      // concurrent cancel cannot double-refund or double-restore stock.
+      final statusUpdated = await (db.update(db.localSalesInvoices)
+            ..where((t) => t.id.equals(invoice.id) &
+                t.status.equals('posted')))
           .write(
         const LocalSalesInvoicesCompanion(
           status: Value('reversed'),
           remainingPiasters: Value(0),
         ),
       );
+      if (statusUpdated == 0) {
+        throw const CancelValidationException(
+          'تم إلغاء الفاتورة بالفعل بواسطة عملية أخرى.',
+        );
+      }
 
       if (request.isOwnerDevice && reversalEntry != null) {
         await db.into(db.localJournalEntries).insert(
@@ -379,6 +463,7 @@ class PosInvoiceCancelService {
       reversalInvoiceId: request.reversalInvoiceId,
       reversalInvoiceNumber: reversalNumber,
       cashRefundPiasters: cashRefund,
+      electronicRefundPiasters: electronicRefund,
       customerBalanceReducedPiasters: balanceReduced,
       restoredStockThousandths: restoredStock,
       journal: reversalEntry,

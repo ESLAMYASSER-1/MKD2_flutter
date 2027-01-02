@@ -408,25 +408,40 @@ class PosCheckoutService {
 
     await db.transaction(() async {
       // 1) Stock guard (server quantity + unconfirmed local deltas).
-      final shortages = <StockShortage>[];
+      // Aggregate duplicate product lines so their combined demand is checked
+      // against available stock — otherwise the same product in two lines can
+      // each pass individually while the sum oversells.
+      final qtyByProduct = <String, int>{};
+      final firstLineByProduct = <String, PosSaleLineInput>{};
       for (final line in request.lines) {
+        qtyByProduct.update(
+          line.productId,
+          (v) => v + line.quantityThousandths,
+          ifAbsent: () => line.quantityThousandths,
+        );
+        firstLineByProduct.putIfAbsent(line.productId, () => line);
+      }
+
+      final shortages = <StockShortage>[];
+      for (final productId in qtyByProduct.keys) {
+        final line = firstLineByProduct[productId]!;
+        final totalQty = qtyByProduct[productId]!;
         final stock = await (db.select(db.localBranchStock)
               ..where((t) =>
                   t.branchId.equals(request.branchId) &
-                  t.productId.equals(line.productId)))
+                  t.productId.equals(productId)))
             .getSingleOrNull();
         final effective = await ledger.effectiveStock(
           serverQuantityThousandths: stock?.serverQuantityThousandths ?? 0,
           serverReservedThousandths: stock?.serverReservedQtyThousandths ?? 0,
           branchId: request.branchId,
-          productId: line.productId,
+          productId: productId,
         );
-        if (effective.effectiveSellableThousandths <
-            line.quantityThousandths) {
+        if (effective.effectiveSellableThousandths < totalQty) {
           // Point the cashier at a stocked Set they could disassemble.
           final setHints = <String>[];
           final componentRows = await (db.select(db.localProductSetComponents)
-                ..where((t) => t.componentProductId.equals(line.productId)))
+                ..where((t) => t.componentProductId.equals(productId)))
               .get();
           for (final row in componentRows) {
             final setProduct = await (db.select(db.localProducts)
@@ -455,9 +470,9 @@ class PosCheckoutService {
           }
           shortages.add(
             StockShortage(
-              productId: line.productId,
+              productId: productId,
               productName: line.productName,
-              requestedThousandths: line.quantityThousandths,
+              requestedThousandths: totalQty,
               availableThousandths:
                   effective.effectiveSellableThousandths,
               setHints: setHints,
@@ -499,12 +514,21 @@ class PosCheckoutService {
 
       // The unpaid part grows the customer's balance. An existing credit is
       // already inside that balance, so it nets out against the new debt.
+      // Use an atomic relative update so a concurrent balance change is never
+      // silently overwritten (lost update).
       if (customer != null && grossRemaining > 0) {
+        await db.customUpdate(
+          'update local_customers set balance_piasters = balance_piasters + ? where id = ?',
+          variables: [
+            Variable.withInt(grossRemaining),
+            Variable.withString(customer.id),
+          ],
+          updates: {db.localCustomers},
+        );
         await (db.update(db.localCustomers)
               ..where((t) => t.id.equals(customer.id)))
             .write(
           LocalCustomersCompanion(
-            balancePiasters: Value(customer.balancePiasters + grossRemaining),
             lastActivityAt: Value(request.clientCreatedAt.toUtc()),
           ),
         );
@@ -691,11 +715,12 @@ class PosCheckoutService {
                   'transport_status': request.services.transportStatus,
                 },
                 'p_items': [
-                  for (final line in request.lines)
+                  for (final line in lineResults)
                     {
                       'product_id': line.productId,
                       'quantity': line.quantityThousandths / 1000,
                       'unit_price_piasters': line.unitPricePiasters,
+                      'discount_piasters': line.discountPiasters,
                     },
                 ],
               }),

@@ -701,7 +701,9 @@ class OfflineShiftCoordinator {
       );
     }
 
-    // Second offline shift merges into the first open shift; zero movements are lost.
+    // Second offline shift merges into the first open shift. Transfer any
+    // movements already recorded against the incoming shift to the canonical
+    // shift so zero movements are lost.
     final merged = CashboxShiftRecord(
       id: incoming.id,
       clientTxUuid: incoming.clientTxUuid,
@@ -713,6 +715,18 @@ class OfflineShiftCoordinator {
       mergedIntoShiftId: activeOpen.id,
     );
     shiftsById[merged.id] = merged;
+    for (var i = 0; i < movements.length; i++) {
+      final m = movements[i];
+      if (m.shiftId == incoming.id) {
+        movements[i] = CashboxMovementRecord(
+          id: m.id,
+          branchId: m.branchId,
+          shiftId: activeOpen.id,
+          originalLocalShiftId: m.originalLocalShiftId ?? incoming.id,
+          amountPiasters: m.amountPiasters,
+        );
+      }
+    }
     ownerAlerts.add(
       'offline_shift_merged:branch=${incoming.branchId}:merged=${merged.id}:into=${activeOpen.id}',
     );
@@ -1459,7 +1473,11 @@ List<SyncSalesDocMeta> filterSalesDocsForPull({
   if (scope == SyncRoleScope.owner) {
     return List<SyncSalesDocMeta>.from(serverDocs); // Owner holds everything on server.
   }
-  final twoYearsAgo = DateTime.utc(nowUtc.year - 2, nowUtc.month, nowUtc.day);
+  // Clamp to last day of month so Feb 29 -> Feb 28 in non-leap years.
+  final cutoffYear = nowUtc.year - 2;
+  final cutoffMonth = nowUtc.month;
+  final cutoffDay = DateTime.utc(cutoffYear, cutoffMonth + 1, 0).day;
+  final twoYearsAgo = DateTime.utc(cutoffYear, cutoffMonth, cutoffDay);
   return serverDocs
       .where(
         (d) =>
@@ -1494,7 +1512,11 @@ List<SyncPaymentDocMeta> filterPaymentsForPull({
   if (scope == SyncRoleScope.owner) {
     return List<SyncPaymentDocMeta>.from(serverPayments);
   }
-  final twoYearsAgo = DateTime.utc(nowUtc.year - 2, nowUtc.month, nowUtc.day);
+  // Clamp to last day of month so Feb 29 -> Feb 28 in non-leap years.
+  final cutoffYear = nowUtc.year - 2;
+  final cutoffMonth = nowUtc.month;
+  final cutoffDay = DateTime.utc(cutoffYear, cutoffMonth + 1, 0).day;
+  final twoYearsAgo = DateTime.utc(cutoffYear, cutoffMonth, cutoffDay);
   return serverPayments
       .where(
         (p) =>

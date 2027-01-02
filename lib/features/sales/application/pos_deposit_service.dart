@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/local/local_cashbox_shift_resolver.dart';
 import '../../../data/local/local_stock_delta_ledger.dart';
 import '../../../data/local/phase1_db.dart';
+import 'invoice_balance_ledger.dart';
 import '../../../domain/accounting/accounting_journal_spec.dart';
 import '../../../domain/phase2_round4_rules.dart';
 import '../../../domain/phase2_rules.dart' show addCalendarMonths;
@@ -238,8 +239,13 @@ class PosDepositService {
         grossLineTotals[i] - allocations[i].allocatedInvoiceDiscountPiasters,
     ];
     final total = lineTotals.fold<int>(0, (sum, value) => sum + value);
-    final paid = min(request.depositPaidPiasters, total);
-    final remaining = max(0, total - paid);
+    if (request.depositPaidPiasters > total) {
+      throw const DepositValidationException(
+        'المبلغ المدفوع يتجاوز إجمالي الحجز. يرجى تصحيح المبلغ.',
+      );
+    }
+    final paid = request.depositPaidPiasters;
+    final remaining = total - paid;
     // A reservation always leaves a remainder, and the server requires a
     // customer for that debt.
     if (remaining > 0 && request.customerId == null) {
@@ -560,26 +566,48 @@ class PosDepositService {
               ),
             );
 
-        final delivered = item.deliveredQtyThousandths + quantity;
-        DateTime? warrantyStart = item.warrantyStartDate;
-        DateTime? warrantyEnd = item.warrantyEndDate;
-        if (item.warrantyMonths > 0) {
+        // Re-read the item inside the transaction to get the current delivered
+        // / cancelled quantities (prevents lost updates from concurrent
+        // deliveries), then use optimistic locking so the update is a no-op if
+        // another delivery already changed the row.
+        final freshItem = await (db.select(db.localSalesInvoiceItems)
+              ..where((t) => t.id.equals(item.id)))
+            .getSingle();
+        final remaining = freshItem.qtyThousandths -
+            freshItem.deliveredQtyThousandths -
+            freshItem.cancelledQtyThousandths;
+        if (quantity > remaining) {
+          throw DepositValidationException(
+            'الكمية المطلوبة تتجاوز المتبقي (المتبقي ${remaining / 1000}).',
+          );
+        }
+        DateTime? warrantyStart = freshItem.warrantyStartDate;
+        DateTime? warrantyEnd = freshItem.warrantyEndDate;
+        if (freshItem.warrantyMonths > 0) {
           warrantyStart ??= DateTime.utc(
             request.clientCreatedAt.year,
             request.clientCreatedAt.month,
             request.clientCreatedAt.day,
           );
-          warrantyEnd ??= addCalendarMonths(warrantyStart, item.warrantyMonths);
+          warrantyEnd ??= addCalendarMonths(warrantyStart, freshItem.warrantyMonths);
         }
-        await (db.update(db.localSalesInvoiceItems)
-              ..where((t) => t.id.equals(item.id)))
+        final updated = await (db.update(db.localSalesInvoiceItems)
+              ..where((t) => t.id.equals(item.id) &
+                  t.deliveredQtyThousandths.equals(freshItem.deliveredQtyThousandths)))
             .write(
           LocalSalesInvoiceItemsCompanion(
-            deliveredQtyThousandths: Value(delivered),
+            deliveredQtyThousandths: Value(
+              freshItem.deliveredQtyThousandths + quantity,
+            ),
             warrantyStartDate: Value(warrantyStart),
             warrantyEndDate: Value(warrantyEnd),
           ),
         );
+        if (updated == 0) {
+          throw DepositValidationException(
+            'تم تعديل السطر بواسطة عملية Concurrent. يرجى إعادة المحاولة.',
+          );
+        }
 
         await db.into(db.localStockMovements).insert(
               LocalStockMovementsCompanion.insert(
@@ -629,6 +657,23 @@ class PosDepositService {
       }
 
       await _closeIfFullyHandled(request.invoiceId, delivered: true);
+
+      // G-3: the delivery's AR portion (arAmount) is now owed on the
+      // reservation invoice. Fold it into the invoice's paid/remaining so
+      // openAmountOf agrees with the customer balance movement below.
+      if (arAmount > 0) {
+        final newPaid = invoice.paidPiasters + arAmount;
+        final newRemaining = max(0, invoice.totalPiasters - newPaid);
+        await db.customUpdate(
+          'update local_sales_invoices set paid_piasters = ?, remaining_piasters = ? where id = ?',
+          variables: [
+            Variable.withInt(newPaid),
+            Variable.withInt(newRemaining),
+            Variable.withString(request.invoiceId),
+          ],
+          updates: {db.localSalesInvoices},
+        );
+      }
 
       if (arAmount > 0 && invoice.customerId != null) {
         await db.customUpdate(
@@ -688,6 +733,9 @@ class PosDepositService {
     if (invoice == null || invoice.saleType != 'deposit_reservation') {
       throw const DepositValidationException('فاتورة الحجز غير موجودة.');
     }
+    if (invoice.status != 'posted') {
+      throw const DepositValidationException('لا يمكن إلغاء فاتورة غير مرحّلة.');
+    }
     final items = await (db.select(db.localSalesInvoiceItems)
           ..where((t) => t.invoiceId.equals(request.invoiceId)))
         .get();
@@ -710,9 +758,16 @@ class PosDepositService {
       throw const DepositValidationException('لا توجد كميات محجوزة متبقية.');
     }
 
+    // Include payment allocations (collections) in the total collected so the
+    // refund reflects every piaster the customer paid, not just the original
+    // deposit. Without this, allocations made against a deposit invoice are
+    // orphaned on cancellation and the refund underpays the customer.
+    final allocated = await allocatedToInvoice(db, request.invoiceId);
+    final totalCollected = invoice.paidPiasters + allocated;
+
     final cancellation = journalEngine.cancelDepositAfterPartialDelivery(
       branchId: request.branchId,
-      totalPaidDepositPiasters: invoice.paidPiasters,
+      totalPaidDepositPiasters: totalCollected,
       deliveredGoodsNetPiasters: deliveredGoodsNet,
       totalOrderGoodsNetPiasters: totalOrderGoods,
       totalOrderPlumberCommissionPiasters: 0,
@@ -720,9 +775,9 @@ class PosDepositService {
       isDeliveryDone: false,
       deliveryFeePiasters: 0,
       remainingDepositLiabilityOnBooksPiasters:
-          max(0, invoice.paidPiasters - deliveredGoodsNet),
+          max(0, totalCollected - deliveredGoodsNet),
       existingArOnBooksPiasters:
-          max(0, deliveredGoodsNet - invoice.paidPiasters),
+          max(0, deliveredGoodsNet - totalCollected),
       reservedQtyUndeliveredThousandths: [
         for (final (_, quantity) in undelivered) quantity,
       ],
@@ -778,17 +833,34 @@ class PosDepositService {
             );
       }
 
-      await (db.update(db.localSalesInvoices)
-            ..where((t) => t.id.equals(request.invoiceId)))
+      // Optimistic status transition: only cancel if still 'posted', so a
+      // concurrent cancel cannot double-refund or double-release stock.
+      final statusUpdated = await (db.update(db.localSalesInvoices)
+            ..where((t) => t.id.equals(request.invoiceId) &
+                t.status.equals('posted')))
           .write(
         LocalSalesInvoicesCompanion(
           remainingPiasters: Value(cancellation.customerDebtPiasters),
           status: const Value('cancelled'),
         ),
       );
+      if (statusUpdated == 0) {
+        throw const DepositValidationException(
+          'تم إلغاء الفاتورة بالفعل بواسطة عملية أخرى.',
+        );
+      }
+
+      // Void any pending/partial installment schedules on this cancelled
+      // reservation so they don't linger as phantom receivables.
+      await (db.update(db.localInstallmentSchedules)
+            ..where((t) => t.invoiceId.equals(request.invoiceId) &
+                t.status.isIn(const ['pending', 'partial'])))
+          .write(const LocalInstallmentSchedulesCompanion(
+            status: Value('voided'),
+          ));
 
       final existingArOnBooks =
-          max(0, deliveredGoodsNet - invoice.paidPiasters);
+          max(0, deliveredGoodsNet - totalCollected);
       final balanceDelta =
           cancellation.customerDebtPiasters - existingArOnBooks;
       if (balanceDelta != 0 && invoice.customerId != null) {

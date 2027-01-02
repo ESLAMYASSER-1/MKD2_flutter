@@ -388,18 +388,18 @@ class TreasuryService {
     if (openingCashPiasters < 0) {
       throw const ValidationFailure('النقد الافتتاحي لا يمكن أن يكون سالباً.');
     }
-    final open =
-        await (db.select(db.localCashboxShifts)..where(
-              (t) => t.branchId.equals(branchId) & t.status.equals('open'),
-            ))
-            .get();
-    if (open.isNotEmpty) {
-      throw const ValidationFailure(
-        'توجد وردية مفتوحة بالفعل لهذا الفرع. أغلقها قبل فتح وردية جديدة.',
-      );
-    }
     final tx = clientTxUuid ?? newId();
     await db.transaction(() async {
+      final open =
+          await (db.select(db.localCashboxShifts)..where(
+                (t) => t.branchId.equals(branchId) & t.status.equals('open'),
+              ))
+              .get();
+      if (open.isNotEmpty) {
+        throw const ValidationFailure(
+          'توجد وردية مفتوحة بالفعل لهذا الفرع. أغلقها قبل فتح وردية جديدة.',
+        );
+      }
       await db
           .into(db.localCashboxShifts)
           .insert(
@@ -616,21 +616,25 @@ class TreasuryService {
     bool isOwnerDevice = false,
     bool unsyncedPcsAcknowledged = false,
   }) async {
-    final open = await (db.select(db.localCashboxShifts)
-          ..where((t) => t.branchId.equals(branchId) & t.status.equals('open'))
-          ..orderBy([(t) => OrderingTerm.asc(t.openedAt)]))
-        .get();
-    if (open.isEmpty) {
-      throw const ValidationFailure('لا توجد ورديات مفتوحة لهذا الفرع.');
+    if (countedCashPiasters < 0) {
+      throw const ValidationFailure('النقد المجرود لا يمكن أن يكون سالباً.');
     }
-    final canonical = open.first;
-    var ownerCashout = canonical.ownerCashoutTotalPiasters;
-    for (final shift in open.skip(1)) {
-      ownerCashout += shift.ownerCashoutTotalPiasters;
-    }
+    late TreasuryShiftCloseResult close;
+    var mergedShifts = 0;
 
     await db.transaction(() async {
+      final open = await (db.select(db.localCashboxShifts)
+            ..where((t) => t.branchId.equals(branchId) & t.status.equals('open'))
+            ..orderBy([(t) => OrderingTerm.asc(t.openedAt)]))
+          .get();
+      if (open.isEmpty) {
+        throw const ValidationFailure('لا توجد ورديات مفتوحة لهذا الفرع.');
+      }
+      final canonical = open.first;
+      mergedShifts = open.length - 1;
+      var ownerCashout = canonical.ownerCashoutTotalPiasters;
       for (final shift in open.skip(1)) {
+        ownerCashout += shift.ownerCashoutTotalPiasters;
         if (shift.openingCashPiasters > 0) {
           await _cashMovement(
             clientTxUuid: newId(),
@@ -669,19 +673,19 @@ class TreasuryService {
           ownerCashoutTotalPiasters: Value(ownerCashout),
         ),
       );
+      close = await closeShift(
+        shiftId: canonical.id,
+        countedCashPiasters: countedCashPiasters,
+        closedBy: closedBy,
+        closedAt: closedAt,
+        isOwnerDevice: isOwnerDevice,
+        unsyncedPcsAcknowledged: unsyncedPcsAcknowledged,
+      );
     });
 
-    final close = await closeShift(
-      shiftId: canonical.id,
-      countedCashPiasters: countedCashPiasters,
-      closedBy: closedBy,
-      closedAt: closedAt,
-      isOwnerDevice: isOwnerDevice,
-      unsyncedPcsAcknowledged: unsyncedPcsAcknowledged,
-    );
     return TreasuryCloseAllResult(
       close: close,
-      mergedShifts: open.length - 1,
+      mergedShifts: mergedShifts,
     );
   }
 
@@ -1280,10 +1284,13 @@ class TreasuryService {
                 createdAt: Value(request.createdAt.toUtc()),
               ),
             );
-        await (db.update(
-          db.localPlumbers,
-        )..where((t) => t.id.equals(request.partyId))).write(
-          LocalPlumbersCompanion(balancePiasters: Value(balanceAfter)),
+        await db.customUpdate(
+          'update local_plumbers set balance_piasters = balance_piasters - ? where id = ?',
+          variables: [
+            Variable.withInt(request.amountPiasters),
+            Variable.withString(request.partyId),
+          ],
+          updates: {db.localPlumbers},
         );
       } else {
         await db
@@ -1304,9 +1311,14 @@ class TreasuryService {
                 createdAt: Value(request.createdAt.toUtc()),
               ),
             );
-        await (db.update(db.localDrivers)
-              ..where((t) => t.id.equals(request.partyId)))
-            .write(LocalDriversCompanion(balancePiasters: Value(balanceAfter)));
+        await db.customUpdate(
+          'update local_drivers set balance_piasters = balance_piasters - ? where id = ?',
+          variables: [
+            Variable.withInt(request.amountPiasters),
+            Variable.withString(request.partyId),
+          ],
+          updates: {db.localDrivers},
+        );
       }
       await _cashMovement(
         clientTxUuid: tx,
@@ -1636,31 +1648,23 @@ class TreasuryService {
       );
       if (partyId != null && partyId.isNotEmpty) {
         if (isPlumber) {
-          final party = await (db.select(
-            db.localPlumbers,
-          )..where((t) => t.id.equals(partyId!))).getSingleOrNull();
-          if (party != null) {
-            await (db.update(
-              db.localPlumbers,
-            )..where((t) => t.id.equals(partyId!))).write(
-              LocalPlumbersCompanion(
-                balancePiasters: Value(party.balancePiasters + amount),
-              ),
-            );
-          }
+          await db.customUpdate(
+            'update local_plumbers set balance_piasters = balance_piasters + ? where id = ?',
+            variables: [
+              Variable.withInt(amount),
+              Variable.withString(partyId),
+            ],
+            updates: {db.localPlumbers},
+          );
         } else {
-          final party = await (db.select(
-            db.localDrivers,
-          )..where((t) => t.id.equals(partyId!))).getSingleOrNull();
-          if (party != null) {
-            await (db.update(
-              db.localDrivers,
-            )..where((t) => t.id.equals(partyId!))).write(
-              LocalDriversCompanion(
-                balancePiasters: Value(party.balancePiasters + amount),
-              ),
-            );
-          }
+          await db.customUpdate(
+            'update local_drivers set balance_piasters = balance_piasters + ? where id = ?',
+            variables: [
+              Variable.withInt(amount),
+              Variable.withString(partyId),
+            ],
+            updates: {db.localDrivers},
+          );
         }
       }
       await _finishReversal(

@@ -89,70 +89,77 @@ class SupplierPaymentService {
     if (request.amountPiasters <= 0) {
       throw const ValidationFailure('المبلغ يجب أن يكون أكبر من صفر.');
     }
-    final supplier = await (db.select(db.localSuppliers)
-          ..where((t) => t.id.equals(request.supplierId)))
-        .getSingleOrNull();
-    if (supplier == null) {
-      throw const ValidationFailure('المورد غير موجود.');
-    }
-
-    final purchases = await (db.select(db.localPurchases)
-          ..where((t) => t.supplierId.equals(request.supplierId))
-          ..orderBy([(t) => OrderingTerm.asc(t.clientCreatedAt)]))
-        .get();
-    final allReturns = await (db.select(db.localPurchaseReturns)
-          ..where((t) => t.supplierId.equals(request.supplierId)))
-        .get();
-    final returnedByPurchase = <String, int>{};
-    for (final r in allReturns) {
-      final purchaseId = r.originalPurchaseId;
-      if (purchaseId == null) continue;
-      if (r.status == 'reversed' || r.status == 'voided') continue;
-      returnedByPurchase.update(
-        purchaseId,
-        (value) => value + r.totalPiasters,
-        ifAbsent: () => r.totalPiasters,
-      );
-    }
-    var left = request.amountPiasters;
-    final allocations = <(String purchaseId, int amount)>[];
-    for (final purchase in purchases) {
-      if (left <= 0) break;
-      final open = purchase.totalPiasters -
-          purchase.paidPiasters -
-          await _allocatedToPurchase(purchase) -
-          (returnedByPurchase[purchase.id] ?? 0);
-      if (open <= 0) continue;
-      final take = min(left, open);
-      allocations.add((purchase.id, take));
-      left -= take;
-    }
-    final allocated = request.amountPiasters - left;
-
-    final journal = JournalEntrySpec(
-      description: 'دفعة لمورد',
-      lines: [
-        JournalLineSpec(
-          accountCode: AccountCodes.accountsPayable,
-          branchId: request.branchId,
-          debitPiasters: request.amountPiasters,
-          partyType: 'supplier',
-          partyId: request.supplierId,
-        ),
-        JournalLineSpec(
-          accountCode: request.paymentMethod == 'cash'
-              ? AccountCodes.cashPhysical
-              : AccountCodes.cashElectronic,
-          branchId: request.branchId,
-          creditPiasters: request.amountPiasters,
-        ),
-      ],
-    );
 
     late String shiftId;
     final entryId = newId();
+    late JournalEntrySpec journal;
+    var allocated = 0;
+    var left = request.amountPiasters;
 
     await db.transaction(() async {
+      final supplier = await (db.select(db.localSuppliers)
+            ..where((t) => t.id.equals(request.supplierId)))
+          .getSingleOrNull();
+      if (supplier == null) {
+        throw const ValidationFailure('المورد غير موجود.');
+      }
+
+      final purchases = await (db.select(db.localPurchases)
+            ..where((t) => t.supplierId.equals(request.supplierId))
+            ..orderBy([(t) => OrderingTerm.asc(t.clientCreatedAt)]))
+          .get();
+      final allReturns = await (db.select(db.localPurchaseReturns)
+            ..where((t) => t.supplierId.equals(request.supplierId)))
+          .get();
+      final returnedByPurchase = <String, int>{};
+      for (final r in allReturns) {
+        final purchaseId = r.originalPurchaseId;
+        if (purchaseId == null) continue;
+        if (r.status == 'reversed' || r.status == 'voided') continue;
+        returnedByPurchase.update(
+          purchaseId,
+          (value) => value + r.totalPiasters,
+          ifAbsent: () => r.totalPiasters,
+        );
+      }
+      left = request.amountPiasters;
+      final allocations = <(String purchaseId, int amount)>[];
+      for (final purchase in purchases) {
+        if (left <= 0) break;
+        if (purchase.status == 'reversed' || purchase.status == 'voided') {
+          continue;
+        }
+        final open = purchase.totalPiasters -
+            purchase.paidPiasters -
+            await _allocatedToPurchase(purchase) -
+            (returnedByPurchase[purchase.id] ?? 0);
+        if (open <= 0) continue;
+        final take = min(left, open);
+        allocations.add((purchase.id, take));
+        left -= take;
+      }
+      allocated = request.amountPiasters - left;
+
+      journal = JournalEntrySpec(
+        description: 'دفعة لمورد',
+        lines: [
+          JournalLineSpec(
+            accountCode: AccountCodes.accountsPayable,
+            branchId: request.branchId,
+            debitPiasters: request.amountPiasters,
+            partyType: 'supplier',
+            partyId: request.supplierId,
+          ),
+          JournalLineSpec(
+            accountCode: request.paymentMethod == 'cash'
+                ? AccountCodes.cashPhysical
+                : AccountCodes.cashElectronic,
+            branchId: request.branchId,
+            creditPiasters: request.amountPiasters,
+          ),
+        ],
+      );
+
       shiftId = (await LocalCashboxShiftResolver(db, newId: newId).resolveOrOpen(
         branchId: request.branchId,
         employeeId: request.employeeId,

@@ -438,39 +438,33 @@ class OpeningBalanceService {
           // not a shift movement.
           break;
         case CustomerOpeningBalanceRequest():
-          final customer = await (db.select(db.localCustomers)
-                ..where((t) => t.id.equals(request.customerId)))
-              .getSingle();
           final delta = direction == 'debit' ? amount : -amount;
-          await (db.update(db.localCustomers)
-                ..where((t) => t.id.equals(request.customerId)))
-              .write(
-            LocalCustomersCompanion(
-              balancePiasters: Value(customer.balancePiasters + delta),
-            ),
+          await db.customUpdate(
+            'update local_customers set balance_piasters = balance_piasters + ? where id = ?',
+            variables: [
+              Variable.withInt(delta),
+              Variable.withString(request.customerId),
+            ],
+            updates: {db.localCustomers},
           );
         case SupplierOpeningBalanceRequest():
-          final supplier = await (db.select(db.localSuppliers)
-                ..where((t) => t.id.equals(request.supplierId)))
-              .getSingle();
           final delta = direction == 'credit' ? amount : -amount;
-          await (db.update(db.localSuppliers)
-                ..where((t) => t.id.equals(request.supplierId)))
-              .write(
-            LocalSuppliersCompanion(
-              balancePiasters: Value(supplier.balancePiasters + delta),
-            ),
+          await db.customUpdate(
+            'update local_suppliers set balance_piasters = balance_piasters + ? where id = ?',
+            variables: [
+              Variable.withInt(delta),
+              Variable.withString(request.supplierId),
+            ],
+            updates: {db.localSuppliers},
           );
         case PlumberOpeningBalanceRequest():
-          final plumber = await (db.select(db.localPlumbers)
-                ..where((t) => t.id.equals(request.plumberId)))
-              .getSingle();
-          await (db.update(db.localPlumbers)
-                ..where((t) => t.id.equals(request.plumberId)))
-              .write(
-            LocalPlumbersCompanion(
-              balancePiasters: Value(plumber.balancePiasters + amount),
-            ),
+          await db.customUpdate(
+            'update local_plumbers set balance_piasters = balance_piasters + ? where id = ?',
+            variables: [
+              Variable.withInt(amount),
+              Variable.withString(request.plumberId),
+            ],
+            updates: {db.localPlumbers},
           );
       }
 

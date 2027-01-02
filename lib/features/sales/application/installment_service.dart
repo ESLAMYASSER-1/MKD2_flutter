@@ -90,33 +90,36 @@ class InstallmentService {
     if (invoice.customerId != request.customerId) {
       throw const ValidationFailure('الفاتورة لا تخص هذا العميل.');
     }
-    // The invoice itself is never rewritten by collections, so plan against
-    // its derived open amount.
-    final open = await openAmountOf(db, invoice);
-    if (open <= 0) {
-      throw const ValidationFailure('الفاتورة مسددة بالكامل.');
-    }
-    final total = request.totalPiasters ?? open;
-    if (total <= 0 || total > open) {
-      throw const ValidationFailure('مبلغ الأقساط يجب أن يكون داخل المتبقي.');
-    }
-    final base = total ~/ request.count;
-    if (base <= 0) {
-      throw const ValidationFailure('قيمة القسط أقل من الحد الأدنى.');
-    }
-
     final at = request.createdAt.toUtc();
     final tx = newId();
-    final planned = <(int no, DateTime due, int amount)>[];
-    for (var i = 0; i < request.count; i++) {
-      planned.add((
-        i + 1,
-        addCalendarMonths(request.firstDueDate, i),
-        i == request.count - 1 ? total - base * (request.count - 1) : base,
-      ));
-    }
+    int? planTotalHolder;
 
     await db.transaction(() async {
+      // Re-fetch invoice and re-derive open amount inside the transaction so a
+      // concurrent collection cannot leave us with a plan on a fully-paid invoice.
+      final freshInvoice = await (db.select(db.localSalesInvoices)
+            ..where((t) => t.id.equals(request.invoiceId)))
+          .getSingle();
+      if (freshInvoice.status != 'posted') {
+        throw const ValidationFailure('لا يمكن تقسيط فاتورة غير مرحّلة.');
+      }
+      if (freshInvoice.customerId != request.customerId) {
+        throw const ValidationFailure('الفاتورة لا تخص هذا العميل.');
+      }
+      final open = await openAmountOf(db, freshInvoice);
+      if (open <= 0) {
+        throw const ValidationFailure('الفاتورة مسددة بالكامل.');
+      }
+      final planTotal = request.totalPiasters ?? open;
+      planTotalHolder = planTotal;
+      if (planTotal <= 0 || planTotal > open) {
+        throw const ValidationFailure('مبلغ الأقساط يجب أن يكون داخل المتبقي.');
+      }
+      final planBase = planTotal ~/ request.count;
+      if (planBase <= 0) {
+        throw const ValidationFailure('قيمة القسط أقل من الحد الأدنى.');
+      }
+
       final existing =
           await (db.select(db.localInstallmentSchedules)..where(
                 (t) =>
@@ -127,7 +130,11 @@ class InstallmentService {
       if (existing.isNotEmpty) {
         throw const ValidationFailure('هناك خطة أقساط موجودة لهذه الفاتورة بالفعل.');
       }
-      for (final (no, due, amount) in planned) {
+      for (var i = 0; i < request.count; i++) {
+        final amount = i == request.count - 1
+            ? planTotal - planBase * (request.count - 1)
+            : planBase;
+        final due = addCalendarMonths(request.firstDueDate, i);
         await db
             .into(db.localInstallmentSchedules)
             .insert(
@@ -136,7 +143,7 @@ class InstallmentService {
                 invoiceId: Value(request.invoiceId),
                 branchId: Value(request.branchId),
                 customerId: Value(request.customerId),
-                installmentNo: Value(no),
+                installmentNo: Value(i + 1),
                 dueDate: Value(due),
                 amountPiasters: Value(amount),
               ),
@@ -155,15 +162,21 @@ class InstallmentService {
                 'p_customer_id': request.customerId,
                 'p_branch_id': request.branchId,
                 'p_employee_id': request.employeeId,
-                'p_total_piasters': total,
+                'p_total_piasters': planTotal,
                 'p_client_created_at': at.toIso8601String(),
                 'p_sync_protocol_version': 1,
                 'p_items': [
-                  for (final (no, due, amount) in planned)
+                  for (var i = 0; i < request.count; i++)
                     {
-                      'installment_no': no,
-                      'due_date': due.toIso8601String(),
-                      'amount_piasters': amount,
+                      'installment_no': i + 1,
+                      'due_date': addCalendarMonths(
+                        request.firstDueDate,
+                        i,
+                      ).toIso8601String(),
+                      'amount_piasters':
+                          i == request.count - 1
+                              ? planTotal - planBase * (request.count - 1)
+                              : planBase,
                     },
                 ],
               }),
@@ -179,7 +192,7 @@ class InstallmentService {
             .get();
     return InstallmentPlanResult(
       invoiceId: request.invoiceId,
-      totalPiasters: total,
+      totalPiasters: planTotalHolder!,
       rows: rows,
     );
   }

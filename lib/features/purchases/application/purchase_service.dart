@@ -222,9 +222,12 @@ class PurchaseService {
             ),
           );
 
+      final itemIds = <String>[];
       for (var i = 0; i < request.lines.length; i++) {
         final line = request.lines[i];
         final allocation = allocations[i];
+        final itemId = newId();
+        itemIds.add(itemId);
         lineResults.add(
           PurchaseLineResult(
             productId: line.productId,
@@ -235,7 +238,7 @@ class PurchaseService {
         );
         await db.into(db.localPurchaseItems).insert(
               LocalPurchaseItemsCompanion.insert(
-                id: newId(),
+                id: itemId,
                 purchaseId: request.purchaseId,
                 productId: Value(line.productId),
                 quantityThousandths: Value(line.quantityThousandths),
@@ -328,14 +331,6 @@ class PurchaseService {
         }
       }
 
-      final localPurchaseItems = await (db.select(db.localPurchaseItems)
-            ..where((t) => t.purchaseId.equals(request.purchaseId)))
-          .get();
-      final itemIdFor = <String, String>{};
-      for (final item in localPurchaseItems) {
-        itemIdFor['${item.productId}|${item.quantityThousandths}'] = item.id;
-      }
-
       await db.into(db.syncOutbox).insert(
             SyncOutboxCompanion.insert(
               id: newId(),
@@ -356,8 +351,7 @@ class PurchaseService {
                 'p_items': [
                   for (var i = 0; i < request.lines.length; i++)
                     {
-                      'id': itemIdFor[
-                          '${request.lines[i].productId}|${request.lines[i].quantityThousandths}'],
+                      'id': itemIds[i],
                       'product_id': request.lines[i].productId,
                       'quantity': request.lines[i].quantityThousandths / 1000,
                       'unit_cost_piasters':

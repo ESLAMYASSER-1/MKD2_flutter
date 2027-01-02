@@ -90,7 +90,8 @@ class Phase1SyncService {
             lastError: Value(e.toString()),
           ),
         );
-        rethrow;
+        // Do not rethrow: a single failing sale must not halt the remaining
+        // outbox rows. Continue pushing independents.
       }
     }
     return outcomes;

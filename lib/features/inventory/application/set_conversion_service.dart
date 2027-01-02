@@ -96,86 +96,88 @@ class SetConversionService {
         request.direction != 'disassembly') {
       throw const SetConversionException('اتجاه التحويل غير صحيح.');
     }
-    final setProduct = await (db.select(db.localProducts)
-          ..where((t) => t.id.equals(request.setProductId)))
-        .getSingleOrNull();
-    if (setProduct == null) {
-      throw const SetConversionException('الطقم غير موجود.');
-    }
-    final recipeRows = await (db.select(db.localProductSetComponents)
-          ..where((t) => t.setProductId.equals(request.setProductId)))
-        .get();
-    final recipe = [
-      for (final row in recipeRows)
-        SetConversionRecipeLine(
-          componentProductId: row.componentProductId,
-          qtyPerSetThousandths: row.quantityThousandths,
-        ),
-    ];
-    if (recipe.isEmpty) {
-      throw const SetConversionException(
-        'لا توجد مكونات معرفة لهذا الطقم. عدّل المنتج وأضف المكونات.',
-      );
-    }
-
-    if (request.direction == 'disassembly') {
-      final setStock = await _sellable(request.branchId, request.setProductId);
-      final block = evaluateSetDisassembly(
-        setStockQtyThousandths: setStock,
-        hasDefinedRecipe: true,
-      );
-      if (block == SetConversionBlock.blockedSetStock ||
-          setStock < request.quantityThousandths) {
-        throw SetConversionException(
-          'مخزون الطقم غير كافٍ (متاح ${setStock / 1000}).',
-        );
-      }
-    } else {
-      final available = <String, int>{};
-      for (final line in recipe) {
-        available[line.componentProductId] =
-            await _sellable(request.branchId, line.componentProductId);
-      }
-      final block = evaluateSetAssembly(
-        availableQtyByProductId: available,
-        recipe: [
-          for (final line in recipe)
-            SetAssemblyRecipeLine(
-              productId: line.componentProductId,
-              qtyThousandths:
-                  request.quantityThousandths * line.qtyPerSetThousandths ~/ 1000,
-            ),
-        ],
-      );
-      if (block == SetConversionBlock.blockedComponentShort) {
-        final products = await db.select(db.localProducts).get();
-        final names = {for (final product in products) product.id: product.name};
-        final short = <String>[];
-        for (final line in recipe) {
-          final required =
-              request.quantityThousandths * line.qtyPerSetThousandths ~/ 1000;
-          final have = available[line.componentProductId] ?? 0;
-          if (have < required) {
-            short.add(
-              '• ${names[line.componentProductId] ?? line.componentProductId}: '
-              'متاح ${have / 1000}، مطلوب ${required / 1000}',
-            );
-          }
-        }
-        throw SetConversionException(
-          'مكونات غير كافية للتجميع:\n${short.join('\n')}',
-        );
-      }
-    }
-
-    final deltas = buildSetConversionLocalStockDeltas(
-      direction: request.direction,
-      setProductId: request.setProductId,
-      setQtyThousandths: request.quantityThousandths,
-      recipe: recipe,
-    );
+    late List<SetConversionStockDelta> deltas;
 
     await db.transaction(() async {
+      final setProduct = await (db.select(db.localProducts)
+            ..where((t) => t.id.equals(request.setProductId)))
+          .getSingleOrNull();
+      if (setProduct == null) {
+        throw const SetConversionException('الطقم غير موجود.');
+      }
+      final recipeRows = await (db.select(db.localProductSetComponents)
+            ..where((t) => t.setProductId.equals(request.setProductId)))
+          .get();
+      final recipe = [
+        for (final row in recipeRows)
+          SetConversionRecipeLine(
+            componentProductId: row.componentProductId,
+            qtyPerSetThousandths: row.quantityThousandths,
+          ),
+      ];
+      if (recipe.isEmpty) {
+        throw const SetConversionException(
+          'لا توجد مكونات معرفة لهذا الطقم. عدّل المنتج وأضف المكونات.',
+        );
+      }
+
+      if (request.direction == 'disassembly') {
+        final setStock = await _sellable(request.branchId, request.setProductId);
+        final block = evaluateSetDisassembly(
+          setStockQtyThousandths: setStock,
+          hasDefinedRecipe: true,
+        );
+        if (block == SetConversionBlock.blockedSetStock ||
+            setStock < request.quantityThousandths) {
+          throw SetConversionException(
+            'مخزون الطقم غير كافٍ (متاح ${setStock / 1000}).',
+          );
+        }
+      } else {
+        final available = <String, int>{};
+        for (final line in recipe) {
+          available[line.componentProductId] =
+              await _sellable(request.branchId, line.componentProductId);
+        }
+        final block = evaluateSetAssembly(
+          availableQtyByProductId: available,
+          recipe: [
+            for (final line in recipe)
+              SetAssemblyRecipeLine(
+                productId: line.componentProductId,
+                qtyThousandths:
+                    request.quantityThousandths * line.qtyPerSetThousandths ~/ 1000,
+              ),
+          ],
+        );
+        if (block == SetConversionBlock.blockedComponentShort) {
+          final products = await db.select(db.localProducts).get();
+          final names = {for (final product in products) product.id: product.name};
+          final short = <String>[];
+          for (final line in recipe) {
+            final required =
+                request.quantityThousandths * line.qtyPerSetThousandths ~/ 1000;
+            final have = available[line.componentProductId] ?? 0;
+            if (have < required) {
+              short.add(
+                '• ${names[line.componentProductId] ?? line.componentProductId}: '
+                'متاح ${have / 1000}، مطلوب ${required / 1000}',
+              );
+            }
+          }
+          throw SetConversionException(
+            'مكونات غير كافية للتجميع:\n${short.join('\n')}',
+          );
+        }
+      }
+
+      deltas = buildSetConversionLocalStockDeltas(
+        direction: request.direction,
+        setProductId: request.setProductId,
+        setQtyThousandths: request.quantityThousandths,
+        recipe: recipe,
+      );
+
       await db.into(db.localSetConversions).insert(
             LocalSetConversionsCompanion.insert(
               id: request.conversionId,

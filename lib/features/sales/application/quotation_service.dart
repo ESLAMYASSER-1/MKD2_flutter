@@ -399,8 +399,7 @@ class QuotationService {
       if (product == null) {
         throw ValidationFailure('المنتج $productId غير موجود محلياً.');
       }
-      final useContractor =
-          quotation.isContractorPrice && product.contractorPricePiasters > 0;
+      final useContractor = quotation.isContractorPrice;
       currentPrices[productId] = useContractor
           ? product.contractorPricePiasters
           : product.sellingPricePiasters;
