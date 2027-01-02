@@ -115,7 +115,9 @@ class _ServicesDialogState extends State<_ServicesDialog> {
                     const Text('السباك', style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String?>(
-                      initialValue: _plumberId,
+                      initialValue: _plumbers.any((p) => p.id == _plumberId)
+                          ? _plumberId
+                          : null,
                       decoration: const InputDecoration(
                         labelText: 'السباك',
                         border: OutlineInputBorder(),
@@ -147,7 +149,9 @@ class _ServicesDialogState extends State<_ServicesDialog> {
                     Text('التوصيل', style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String?>(
-                      initialValue: _driverId,
+                      initialValue: _drivers.any((d) => d.id == _driverId)
+                          ? _driverId
+                          : null,
                       decoration: const InputDecoration(
                         labelText: 'السائق',
                         border: OutlineInputBorder(),
@@ -331,13 +335,20 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
         break;
       }
     }
+    if (!mounted) return;
     setState(() => _customer = selected);
   }
 
   Future<void> _confirm() async {
+    if (_busy || _result != null) return;
     final customer = _customer;
     if (customer == null) {
       setState(() => _error = 'اختر العميل.');
+      return;
+    }
+    final amountPiasters = _egpToPiasters(_amount.text);
+    if (amountPiasters <= 0) {
+      setState(() => _error = 'أدخل مبلغاً أكبر من صفر.');
       return;
     }
     setState(() {
@@ -355,7 +366,7 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
           customerId: customer.id,
           branchId: widget.branchId,
           employeeId: widget.employeeId,
-          amountPiasters: _egpToPiasters(_amount.text),
+          amountPiasters: amountPiasters,
           paymentMethod: _method,
           clientCreatedAt: DateTime.now().toUtc(),
           isOwnerDevice: widget.isOwnerDevice,
@@ -490,7 +501,7 @@ class _CreditPaymentDialogState extends State<_CreditPaymentDialog> {
             label: const Text('طباعة الوصل'),
           ),
         ElevatedButton(
-          onPressed: _busy ? null : _confirm,
+          onPressed: (_busy || _result != null) ? null : _confirm,
           child: _busy
               ? const SizedBox(
                   width: 16,

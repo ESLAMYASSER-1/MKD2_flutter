@@ -305,40 +305,50 @@ class _PosPageState extends State<PosPage> {
     final now = DateTime.now().toUtc();
     final trimmedName = name.text.trim();
     final trimmedPhone = phone.text.trim();
-    await widget.db.transaction(() async {
-      await widget.db
-          .into(widget.db.localCustomers)
-          .insert(
-            LocalCustomersCompanion.insert(
-              id: id,
-              clientTxUuid: Value(txUuid),
-              name: Value(trimmedName),
-              phone: Value(trimmedPhone),
-              lastActivityAt: Value(now),
-            ),
-          );
-      await widget.db
-          .into(widget.db.syncOutbox)
-          .insert(
-            SyncOutboxCompanion.insert(
-              id: const Uuid().v4(),
-              clientTxUuid: txUuid,
-              eventType: 'sync_party',
-              payloadJson: jsonEncode({
-                'party_type': 'customer',
-                'id': id,
-                'name': trimmedName,
-                'phone': trimmedPhone,
-                'p_client_tx_uuid': txUuid,
-                'p_client_created_at': now.toIso8601String(),
-                'p_sync_protocol_version': 1,
-              }),
-              createdAt: now,
-            ),
-          );
-    });
     name.dispose();
     phone.dispose();
+    if (trimmedName.isEmpty) {
+      if (mounted) setState(() => _error = 'أدخل اسم العميل.');
+      return;
+    }
+    try {
+      await widget.db.transaction(() async {
+        await widget.db
+            .into(widget.db.localCustomers)
+            .insert(
+              LocalCustomersCompanion.insert(
+                id: id,
+                clientTxUuid: Value(txUuid),
+                name: Value(trimmedName),
+                phone: Value(trimmedPhone),
+                lastActivityAt: Value(now),
+              ),
+            );
+        await widget.db
+            .into(widget.db.syncOutbox)
+            .insert(
+              SyncOutboxCompanion.insert(
+                id: const Uuid().v4(),
+                clientTxUuid: txUuid,
+                eventType: 'sync_party',
+                payloadJson: jsonEncode({
+                  'party_type': 'customer',
+                  'id': id,
+                  'name': trimmedName,
+                  'phone': trimmedPhone,
+                  'p_client_tx_uuid': txUuid,
+                  'p_client_created_at': now.toIso8601String(),
+                  'p_sync_protocol_version': 1,
+                }),
+                createdAt: now,
+              ),
+            );
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _customerId = id;
       _error = null;
@@ -576,7 +586,11 @@ class _PosPageState extends State<PosPage> {
   }
 
   Future<void> _checkout() async {
-    if (_cart.isEmpty) return;
+    if (_busy || _cart.isEmpty) return;
+    if (_paid.text.trim().isNotEmpty && _egpToPiasters(_paid.text) < 0) {
+      setState(() => _error = 'المبلغ المدفوع لا يمكن أن يكون سالباً.');
+      return;
+    }
     if (_paymentMethod == 'customer_credit' && _customerId == null) {
       setState(() => _error = 'البيع الآجل يتطلب اختيار عميل.');
       return;

@@ -271,19 +271,20 @@ class InventoryService {
         qtyDeltaThousandths: delta,
       );
 
-      if (isOwnerDevice && journal != null) {
+      final journalEntry = journal;
+      if (isOwnerDevice && journalEntry != null) {
         await db.into(db.localJournalEntries).insert(
               LocalJournalEntriesCompanion.insert(
                 id: entryId,
                 branchId: Value(branchId),
                 referenceType: const Value('inventory_adjustment'),
                 referenceId: Value(adjustmentId),
-                description: Value(journal.description),
+                description: Value(journalEntry.description),
                 createdBy: Value(employeeId),
                 createdAt: Value(clientCreatedAt.toUtc()),
               ),
             );
-        for (final line in journal.lines) {
+        for (final line in journalEntry.lines) {
           await db.into(db.localJournalLines).insert(
                 LocalJournalLinesCompanion.insert(
                   id: newId(),

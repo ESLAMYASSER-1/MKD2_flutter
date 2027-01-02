@@ -424,13 +424,14 @@ class BranchTransferService {
         final cost = await (db.select(db.localBranchTransferItemCosts)
               ..where((t) => t.transferItemId.equals(item.id)))
             .getSingleOrNull();
-        final unitCost = cost?.unitCostPiasters ?? 0;
-        await LocalStockCostLedger(db).receive(
-          branchId: request.branchId,
-          productId: productId,
-          qtyInThousandths: item.quantityThousandths,
-          unitCostPiasters: unitCost,
-        );
+        if (cost != null) {
+          await LocalStockCostLedger(db).receive(
+            branchId: request.branchId,
+            productId: productId,
+            qtyInThousandths: item.quantityThousandths,
+            unitCostPiasters: cost.unitCostPiasters,
+          );
+        }
         await db.into(db.localStockMovements).insert(
               LocalStockMovementsCompanion.insert(
                 id: newId(),

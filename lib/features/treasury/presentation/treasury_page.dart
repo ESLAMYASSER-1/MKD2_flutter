@@ -18,9 +18,12 @@ const Map<String, String> _paymentMethodLabels = {
 };
 
 int? _parseEgp(String text) {
-  final value = double.tryParse(
-    text.trim().replaceAll(',', '').replaceAll(' ج.م', ''),
-  );
+  final normalized = text
+      .trim()
+      .replaceAll(' ج.م', '')
+      .replaceAll('٫', '.')
+      .replaceAll(',', '.');
+  final value = double.tryParse(normalized);
   return value == null ? null : (value * 100).round();
 }
 

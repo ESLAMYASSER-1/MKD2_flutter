@@ -369,11 +369,10 @@ class _DepositDetailDialogState extends State<_DepositDetailDialog> {
   Future<void> _deliver() async {
     final lines = <DepositDeliveryLineInput>[];
     for (final item in _items) {
-      final qty = ((_quantities[item.id] == null
-                  ? 0
-                  : double.tryParse(_quantities[item.id]!.text) ?? 0) *
-              1000)
-          .round();
+      final rawText = _quantities[item.id]?.text ?? '';
+      final normalized =
+          rawText.trim().replaceAll('٫', '.').replaceAll(',', '.');
+      final qty = ((double.tryParse(normalized) ?? 0) * 1000).round();
       if (qty > 0) {
         lines.add(
           DepositDeliveryLineInput(
@@ -409,6 +408,26 @@ class _DepositDetailDialogState extends State<_DepositDetailDialog> {
   }
 
   Future<void> _cancel() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تأكيد إلغاء الحجز المتبقي'),
+        content: const Text(
+          'سيتم إلغاء الكميات المتبقية من الحجز وتسجيل مبلغ الاسترداد. هل تريد المتابعة؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('تراجع'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('تأكيد الإلغاء'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     await _run(() async {
       final result = await widget.service.cancel(
         PosDepositCancelRequest(
@@ -665,13 +684,14 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       final product = await (widget.db.select(widget.db.localProducts)
             ..where((t) => t.id.equals(item.productId)))
           .getSingleOrNull();
+      if (!mounted) return;
       _productNames[item.productId] = product?.name ?? item.productId;
     }
+    if (!mounted) return;
     for (final controller in _quantities.values) {
       controller.dispose();
     }
     _quantities.clear();
-    if (!mounted) return;
     setState(() {
       _selected = invoice;
       _items = items;

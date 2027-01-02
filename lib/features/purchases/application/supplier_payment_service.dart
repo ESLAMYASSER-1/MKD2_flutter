@@ -116,6 +116,9 @@ class SupplierPaymentService {
         final purchaseId = r.originalPurchaseId;
         if (purchaseId == null) continue;
         if (r.status == 'reversed' || r.status == 'voided') continue;
+        // Cash-refunded returns do not reduce the supplier AP balance, so they
+        // must not reduce the open balance of the purchase invoice here.
+        if (r.paymentMethod != null) continue;
         returnedByPurchase.update(
           purchaseId,
           (value) => value + r.totalPiasters,

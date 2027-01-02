@@ -345,6 +345,7 @@ class PurchaseService {
                 'p_discount_piasters': discount,
                 'p_paid_piasters': paid,
                 'p_payment_method': request.paymentMethod,
+                'p_shift_id': paid > 0 ? shiftId : null,
                 'p_client_created_at':
                     request.clientCreatedAt.toUtc().toIso8601String(),
                 'p_sync_protocol_version': 1,
